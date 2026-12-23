@@ -656,7 +656,7 @@
   "brief.action.R8": "Explorer la tendance de preuve et les enregistrements ; vérifier l'échantillon et les définitions du jour ; ajuster λ/k ou le seuil de démarrage à froid si nécessaire.",
   "brief.attribution.R9": "Après la reconstruction K-means (caractéristiques lissées EWMA), le palier de cette cellule a été abaissé par rapport à l'exécution précédente, reflétant une dégradation structurelle multidimensionnelle.",
   "brief.impact.R9": "Un abaissement de palier signifie un affaiblissement global par rapport aux pairs ; évaluer avec la ligne rouge de palier R5 et la dérive mono-indicateur.",
-  "brief.action.R9": "Examiner l'annotation de palier du nuage et le détail des caractéristiques ; confirmer la détérioration combinée coût/retour/opinion ; intervenir sur les ressources ou les prix si nécessaire.",
+  "brief.action.R9": "Examiner le changement de palier et le détail des caractéristiques ; confirmer la détérioration combinée coût/retour/opinion ; intervenir sur les ressources ou les prix si nécessaire.",
   "metric.ewma_baseline": "Base EWMA",
   "metric.ewma_sigma": "σ EWMA",
   "metric.ewma_deviation": "Écart (×σ)",
@@ -669,8 +669,5 @@
   "enum.tier.longtail": "Longue traîne",
   "chart.ewma_trend": "Tendance de preuve (EWMA)",
   "chart.ewma_trend.base": "Base",
-  "chart.ewma_trend.limit": "Limite de contrôle",
-  "chart.cluster_scatter": "Nuage de paliers de cluster",
-  "chart.cluster_scatter.note": "K-means (caractéristiques lissées EWMA, k par silhouette) ; point = langue×série, couleur = palier, axes = ROI/taux d'approbation bruts ; basculer les paliers via la légende.",
-  "chart.cluster_scatter.migrated": "Palier abaissé"
+  "chart.ewma_trend.limit": "Limite de contrôle"
 }

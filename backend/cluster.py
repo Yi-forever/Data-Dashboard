@@ -7,7 +7,8 @@
 - k∈[2, cluster_k_max] 按轮廓系数选；档位按质心 ROI 降序映射 头部/腰部/长尾；
 - 滞回防闪：新质心距离 < 旧质心距离×hysteresis 才换簇；
 - 仅 run_full 重建，按 data_version 持久化 cluster_run/cluster_cell；
-- cluster_enabled=0（默认）时不重建、R5 用绝对红线、无 R9 → R1–R8 逐位回归守卫。
+- cluster_enabled=1（默认）时 R5 按档位红线 + R9 迁移；=0 时不重建、R5 用绝对红线、无 R9 → R1–R8 逐位回归守卫。
+- 聚类仅服务预警（R5 档位红线 / R9 迁移），无看板展示露出点；展示路径一律原始聚合。
 """
 from __future__ import annotations
 

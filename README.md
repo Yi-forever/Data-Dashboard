@@ -61,7 +61,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   js/static-charts.js 手写 SVG/CSS 图表（3D 饼/矩形树图/封面气泡/热力矩阵/螺旋词云/sparkline/EWMA 趋势 + 单例 #tip）
   js/boards.js      九看板渲染器（§6.1–6.9）
   js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
-  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 674 键）
+  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 671 键）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
@@ -104,7 +104,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
 - **后端新增聚合**（全走现有 Filters，口径注明）：home `drama_matrix`/`matrix_dates`、
   version `status_dist`、review `review_dist`、effect `genre_bubbles`/`rev_matrix`、
   `title_words.sent`（关联剧目评论加权情感均值）。
-- **i18n**：9 字典各 674 键（迁移 +19 → 650，R8/聚类 +24 → 674）；题材/状态/关键词枚举键原已全覆盖。
+- **i18n**：9 字典各 671 键（迁移 +19 → 650，R8/聚类 +24 → 674，聚类收敛仅预警 -3 散点死键 → 671）；题材/状态/关键词枚举键原已全覆盖。
 - **验收**：smoke_frontend / verify_m4（43 项）/ verify_packaged（19 项）已同步新断言；
   开发服与打包净目录 exe 双环境全绿。
 
@@ -148,7 +148,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
 - **9 种界面语言**：简体中文 / English / Français / Español / Português / العربية（RTL）/
   ไทย / Tiếng Việt / Bahasa Indonesia。顶栏 🌐 下拉以原生语言名显示；
   选择持久化到 localStorage，`?lang=ar` 参数可覆盖；切换即时生效不刷新页面。
-- **字典**：`frontend/i18n/{code}.json` 各 674 键（nav/kpi/field/chart/series/enum/
+- **字典**：`frontend/i18n/{code}.json` 各 671 键（nav/kpi/field/chart/series/enum/
   drama/form/live/soft/toast/rule/metric/brief/action…）；缺失键回退 en 字典并控制台告警。
   翻译函数命名 `tr()`（避免与图表主题局部变量 `t` 遮蔽），数据枚举经 `te()` 翻译。
 - **数据值翻译**：API 返回的中文枚举（验收/审核/上线状态、驳回原因、题材、市场、
@@ -176,10 +176,10 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   无状态双递推 z/v 重算（判定基线不含当日点防自污染），沿不利方向穿基线±k·σ 控制限触发（通过率/ROI 下穿、延迟上穿）；
   冷启动≥10 日点 + 日样本门控 + σ 下限防平稳误报；与 R1/R5 绝对阈值双轨互补（报突变不报低位）。
   简报抽屉附证据趋势图（`SC.trend` 基线/控制限虚线）。7 个 `ewma_*` 配置键可调。
-- **聚类档位（R5 增强）+ R9 簇迁移**（`backend/cluster.py`，默认关闭，零新依赖）：K-均值（EWMA 平滑比率特征、
+- **聚类档位（R5 增强）+ R9 簇迁移**（`backend/cluster.py`，默认开启，零新依赖）：K-均值（EWMA 平滑比率特征、
   轮廓系数选 k、`random.Random(42)` 确定性、滞回防闪）把 80 个语种×剧目细胞分头部/腰部/长尾；
-  启用时 R5 按档位红线（1.0/0.8/0.6）替代一刀切、R9 报档位下调（多维结构性退化）；效果看板档位散点标注。
-  **展示路径一律原始聚合**，EWMA 仅平滑聚类输入；`cluster_enabled=0` 时 R5 逐位回归守卫。
+  R5 按档位红线（1.0/0.8/0.6）替代一刀切、R9 报档位下调（多维结构性退化）。**聚类仅服务预警**（R5 档位/R9 迁移），
+  无看板展示露出点；**展示路径一律原始聚合**，EWMA 仅平滑聚类输入；`cluster_enabled=0` 时 R5 逐位回归守卫。
 - **评估时机**：写入后后台增量评估（受影响语种，200ms 合并窗，不阻塞写入链路）
   + 启动全量 + 每日 00:05 全量复核 + `POST /api/alerts/evaluate` 手动；
   同根因（rule|lang|drama|version|metric）合并更新 `last_seen`，条件消失自动 `resolved`；
@@ -195,7 +195,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   R4 预算以语种平均单集成本为代理；R6 负向=情感分<0.4 记录的评论占比。
 - **验收**：`uv run python scripts/verify_m5.py`（47 项 = 31 旧项原样 + 16 R8/聚类项：构造样例触发 R1–R7 + 样本量/连续窗口反例、
   SSE 推送、简报结构与 9 语言键覆盖、处置状态机、阈值/处置留痕、自动解除；EWMA 方向/冷启动单元 + VI 骤降集成 +
-  聚类载荷/R5 档位回归守卫/R9 迁移/开关关闭；开始钉开关保证旧项零回归，结束恢复数据与预警快照）。
+  聚类仅预警（效果板无载荷）/R5 档位回归守卫/R9 迁移/开关关闭；开始钉开关保证旧项零回归，结束恢复数据与预警快照）。
 
 ## 性能与缓存
 
@@ -235,7 +235,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
 - [x] M5 预警引擎 R1–R9 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
       （M1 11/11 · M3 32/32 · M4 43/43 · M5 47/47 · 导入 13/13 · 性能 64/64 · 安全 23/23 · 缓存 13/13 · 国旗 6/6 · 前端冒烟通过）
 - [x] 自适应挖掘升级（R8 EWMA 三指标全量默认启用 + K-均值聚类档位/R9 迁移，纯 Python 零新依赖）；
-      展示一律原始、EWMA 仅平滑聚类输入；R1–R7 旧 31 项逐位零回归；i18n 674 键 ×9
+      聚类仅服务预警（默认开启）、展示一律原始、EWMA 仅平滑聚类输入；R1–R7 旧 31 项逐位零回归；i18n 671 键 ×9
 - [x] 明亮视觉迁移（PR #1 静态展示版 → SPA）：奶油主题 + 手写图表 + 封面资产 + 入场动效 + 三档响应式；
       打包净目录验收 19/19（dist/LocalizationDashboard-win-x64.zip）
 ## Windows 打包与部署（目标机无 Python / 无 Node）

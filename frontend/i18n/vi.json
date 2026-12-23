@@ -656,7 +656,7 @@
   "brief.action.R8": "Khoan sâu xem xu hướng bằng chứng và bản ghi; kiểm tra mẫu và định nghĩa trong ngày; điều chỉnh λ/k hoặc ngưỡng khởi động nguội nếu cần.",
   "brief.attribution.R9": "Sau khi dựng lại K-means (đặc trưng làm mượt EWMA), bậc của ô này bị hạ so với lần chạy trước, phản ánh suy giảm cấu trúc đa chiều.",
   "brief.impact.R9": "Hạ bậc nghĩa là yếu đi tổng thể so với nhóm đồng hạng; đánh giá cùng vạch đỏ bậc R5 và trôi đơn chỉ số.",
-  "brief.action.R9": "Xem chú thích bậc trên biểu đồ phân tán và chi tiết đặc trưng; xác nhận suy giảm kết hợp chi phí/thu hồi/danh tiếng; can thiệp nguồn lực hoặc định giá nếu cần.",
+  "brief.action.R9": "Xem thay đổi bậc và chi tiết đặc trưng; xác nhận suy giảm kết hợp chi phí/thu hồi/danh tiếng; can thiệp nguồn lực hoặc định giá nếu cần.",
   "metric.ewma_baseline": "Đường cơ sở EWMA",
   "metric.ewma_sigma": "σ EWMA",
   "metric.ewma_deviation": "Độ lệch (×σ)",
@@ -669,8 +669,5 @@
   "enum.tier.longtail": "Đuôi dài",
   "chart.ewma_trend": "Xu hướng bằng chứng (EWMA)",
   "chart.ewma_trend.base": "Đường cơ sở",
-  "chart.ewma_trend.limit": "Giới hạn kiểm soát",
-  "chart.cluster_scatter": "Phân tán bậc cụm",
-  "chart.cluster_scatter.note": "K-means (đặc trưng làm mượt EWMA, chọn k theo silhouette); điểm = ngôn ngữ×phim, màu = bậc, trục = ROI/tỷ lệ duyệt thô; bật tắt bậc qua chú giải.",
-  "chart.cluster_scatter.migrated": "Hạ bậc"
+  "chart.ewma_trend.limit": "Giới hạn kiểm soát"
 }

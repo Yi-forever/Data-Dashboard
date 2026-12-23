@@ -656,7 +656,7 @@
   "brief.action.R8": "Telusuri tren bukti dan catatan; verifikasi sampel dan definisi hari ini; sesuaikan λ/k atau ambang mulai dingin bila perlu.",
   "brief.attribution.R9": "Setelah pembangunan ulang K-means (fitur dihaluskan EWMA), tingkat sel ini diturunkan dibanding eksekusi sebelumnya, mencerminkan degradasi struktural multidimensi.",
   "brief.impact.R9": "Penurunan tingkat berarti melemah secara keseluruhan dibanding rekan; nilai bersama garis merah tingkat R5 dan drift indikator tunggal.",
-  "brief.action.R9": "Tinjau anotasi tingkat pada sebaran dan detail fitur; konfirmasi penurunan gabungan biaya/pengembalian/reputasi; intervensi sumber daya atau harga bila perlu.",
+  "brief.action.R9": "Tinjau perubahan tingkat dan detail fitur; konfirmasi penurunan gabungan biaya/pengembalian/reputasi; intervensi sumber daya atau harga bila perlu.",
   "metric.ewma_baseline": "Baseline EWMA",
   "metric.ewma_sigma": "σ EWMA",
   "metric.ewma_deviation": "Deviasi (×σ)",
@@ -669,8 +669,5 @@
   "enum.tier.longtail": "Ekor panjang",
   "chart.ewma_trend": "Tren bukti (EWMA)",
   "chart.ewma_trend.base": "Baseline",
-  "chart.ewma_trend.limit": "Batas kendali",
-  "chart.cluster_scatter": "Sebaran tingkat klaster",
-  "chart.cluster_scatter.note": "K-means (fitur dihaluskan EWMA, k berdasarkan silhouette); titik = bahasa×drama, warna = tingkat, sumbu = ROI/tingkat lolos mentah; alihkan tingkat via legenda.",
-  "chart.cluster_scatter.migrated": "Turun tingkat"
+  "chart.ewma_trend.limit": "Batas kendali"
 }

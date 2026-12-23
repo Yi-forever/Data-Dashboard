@@ -656,7 +656,7 @@
   "brief.action.R8": "Explore la tendencia de evidencia y los registros; verifique la muestra y las definiciones del día; ajuste λ/k o el umbral de arranque en frío si es necesario.",
   "brief.attribution.R9": "Tras la reconstrucción K-means (características suavizadas EWMA), el nivel de esta célula se rebajó respecto a la ejecución anterior, reflejando una degradación estructural multidimensional.",
   "brief.impact.R9": "Un rebajamiento de nivel significa debilitamiento general frente a los pares; evalúe junto con la línea roja de nivel R5 y la deriva de un solo indicador.",
-  "brief.action.R9": "Revise la anotación de nivel del diagrama y el detalle de características; confirme el deterioro combinado de coste/retorno/opinión; intervenga en recursos o precios si es necesario.",
+  "brief.action.R9": "Revise el cambio de nivel y el detalle de características; confirme el deterioro combinado de coste/retorno/opinión; intervenga en recursos o precios si es necesario.",
   "metric.ewma_baseline": "Base EWMA",
   "metric.ewma_sigma": "σ EWMA",
   "metric.ewma_deviation": "Desviación (×σ)",
@@ -669,8 +669,5 @@
   "enum.tier.longtail": "Cola larga",
   "chart.ewma_trend": "Tendencia de evidencia (EWMA)",
   "chart.ewma_trend.base": "Base",
-  "chart.ewma_trend.limit": "Límite de control",
-  "chart.cluster_scatter": "Dispersión de niveles de clúster",
-  "chart.cluster_scatter.note": "K-means (características suavizadas EWMA, k por silueta); punto = idioma×serie, color = nivel, ejes = ROI/tasa de aprobación brutos; alterne niveles con la leyenda.",
-  "chart.cluster_scatter.migrated": "Nivel rebajado"
+  "chart.ewma_trend.limit": "Límite de control"
 }

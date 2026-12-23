@@ -656,7 +656,7 @@
   "brief.action.R8": "Drill into the evidence trend and records; verify the day's sample and definitions; adjust λ/k or the cold-start gate if needed.",
   "brief.attribution.R9": "After the K-means rebuild (EWMA-smoothed features), this cell's tier was downgraded versus the previous run, reflecting multi-dimensional structural degradation.",
   "brief.impact.R9": "A tier downgrade means overall weakening relative to peers; assess together with the R5 tier red line and single-metric drift.",
-  "brief.action.R9": "Review the scatter tier annotation and feature detail; confirm combined cost/payback/sentiment deterioration; intervene on resources or pricing if needed.",
+  "brief.action.R9": "Review the tier change and feature detail; confirm combined cost/payback/sentiment deterioration; intervene on resources or pricing if needed.",
   "metric.ewma_baseline": "EWMA baseline",
   "metric.ewma_sigma": "EWMA σ",
   "metric.ewma_deviation": "Deviation (×σ)",
@@ -669,8 +669,5 @@
   "enum.tier.longtail": "Long tail",
   "chart.ewma_trend": "Evidence trend (EWMA)",
   "chart.ewma_trend.base": "Baseline",
-  "chart.ewma_trend.limit": "Control limit",
-  "chart.cluster_scatter": "Cluster tier scatter",
-  "chart.cluster_scatter.note": "K-means (EWMA-smoothed features, k by silhouette); point = lang×drama, color = tier, axes are raw ROI/pass rate; toggle tiers via legend.",
-  "chart.cluster_scatter.migrated": "Tier downgraded"
+  "chart.ewma_trend.limit": "Control limit"
 }

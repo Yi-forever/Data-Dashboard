@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS config_log (
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 
--- 聚类模型表（K-均值，EWMA 平滑特征；展示路径 board_* 不读这些表，仅预警/效果标注引用）
+-- 聚类模型表（K-均值，EWMA 平滑特征；展示路径 board_* 不读这些表，仅预警 R5 档位/R9 迁移引用）
 CREATE TABLE IF NOT EXISTS cluster_run (
   run_id       INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at   TEXT, k INTEGER, silhouette REAL,
@@ -278,8 +278,8 @@ DEFAULT_CONFIG = {
     "ewma_min_n": ("20", "R8 日最小样本（通过率提交数/延迟记录数）"),
     "ewma_min_versions": ("3", "R8 ROI 序列日最小成熟版本数"),
     "ewma_sigma_floor": ("0.005", "R8 σ 下限（防平稳序列零方差误报）"),
-    # 聚类（K-均值，EWMA 平滑特征；默认关闭 → R5 逐位不变，回归守卫）
-    "cluster_enabled": ("0", "聚类开关（0=关闭，R5 用绝对红线；1=启用档位阈值+簇迁移）"),
+    # 聚类（K-均值，EWMA 平滑特征；默认开启，仅服务预警 R5 档位红线 + R9 迁移；关闭时 R5 逐位回归守卫）
+    "cluster_enabled": ("1", "聚类开关（1=默认开启，仅服务预警 R5 档位/R9 迁移；0=关闭，R5 用绝对红线逐位回归守卫）"),
     "cluster_tier_lines": ("1.0,0.8,0.6", "聚类启用时 R5 档位红线（头部,腰部,长尾）"),
     "cluster_k_max": ("4", "聚类候选最大簇数（k 从 2 到此值按轮廓系数选）"),
     "cluster_min_cells": ("12", "聚类最少细胞数（不足则跳过）"),

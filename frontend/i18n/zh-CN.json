@@ -656,7 +656,7 @@
   "brief.action.R8": "下钻查看证据趋势与明细记录，核对当日样本与口径；必要时调整 λ/k 或冷启动门槛。",
   "brief.attribution.R9": "K-均值（EWMA 平滑特征）重建后，该细胞档位较上次下调，反映多维结构性退化。",
   "brief.impact.R9": "档位下调意味着相对同伴组整体走弱，建议结合 R5 档位红线与单指标漂移综合研判。",
-  "brief.action.R9": "查看散点档位标注与特征明细，确认是否成本/回收/口碑组合恶化；必要时干预资源或定价。",
+  "brief.action.R9": "核对档位变化与特征明细，确认是否成本/回收/口碑组合恶化；必要时干预资源或定价。",
   "metric.ewma_baseline": "EWMA 基线",
   "metric.ewma_sigma": "EWMA 标准差 σ",
   "metric.ewma_deviation": "偏离倍数",
@@ -669,8 +669,5 @@
   "enum.tier.longtail": "长尾",
   "chart.ewma_trend": "证据趋势（EWMA）",
   "chart.ewma_trend.base": "基线",
-  "chart.ewma_trend.limit": "控制限",
-  "chart.cluster_scatter": "聚类档位散点",
-  "chart.cluster_scatter.note": "K-均值（EWMA 平滑特征，轮廓系数选 k）；点=语种×剧目，色=档位，坐标为原始 ROI/通过率；点击图例切换档位。",
-  "chart.cluster_scatter.migrated": "档位下调"
+  "chart.ewma_trend.limit": "控制限"
 }

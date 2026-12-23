@@ -55,8 +55,8 @@ with urllib.request.urlopen(BASE + "/i18n/en.json", timeout=30) as r:
 check("en 字典含 import/edit/新图表键", "import.button" in en and "edit.button" in en
       and "chart.genre_launch" in en and "chart.title_words" in en
       and "chart.drama_matrix" in en and "chart.genre_bubbles" in en and "chart.rev_matrix" in en
-      and "rule.R8" in en and "rule.R9" in en and "chart.cluster_scatter" in en
-      and "chart.ewma_trend" in en and len(en) == 674, str(len(en)))
+      and "rule.R8" in en and "rule.R9" in en and "metric.cluster_tier" in en
+      and "chart.ewma_trend" in en and len(en) == 671, str(len(en)))
 with urllib.request.urlopen(BASE + "/js/live.js", timeout=30) as r:
     js = r.read().decode("utf-8")
 check("live.js 含 openImport/openEdit", "openImport()" in js and "openEdit" in js)

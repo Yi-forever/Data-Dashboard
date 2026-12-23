@@ -275,9 +275,7 @@ const Boards = (() => {
       card("c-heatmatrix", tr("chart.rev_matrix"), tr("chart.rev_matrix.note"), "auto", true) +
       card("c-sent", tr("chart.sent"), tr("chart.sent.note")) +
       card("c-topics", tr("chart.topics"), tr("note.topics")) +
-      card("c-wordcloud", tr("chart.title_words"), tr("note.title_words"), "auto", true) +
-      (d.cluster && d.cluster.enabled
-        ? card("c-cluster", tr("chart.cluster_scatter"), tr("chart.cluster_scatter.note"), "tall", true) : "");
+      card("c-wordcloud", tr("chart.title_words"), tr("note.title_words"), "auto", true);
     Charts.dualHbar(el("c-roicost"), c.lang_roi_cost, langClick);
     /* 环形→3D 饼：中心=窗口30日归因收入合计（紧凑金额，Intl 本地化） */
     const shareItems = (c.revenue_share || []).map(r => ({
@@ -337,33 +335,6 @@ const Boards = (() => {
         `${tr("tip.drama")}: ${w.raw.dramas.map(x => I18n.dramaName(x.id, x.name)).join(" · ")}`].join(" · "),
       onClick: w => dramaSetClick(w.raw.dramas.map(x => x.id)),
     });
-    /* 聚类档位散点（EWMA 平滑特征；展示原始 ROI/通过率，档位为模型标注） */
-    if (d.cluster && d.cluster.enabled) {
-      const cl = d.cluster, tc = { high: "#0E9F6E", mid: "#3B5BFF", longtail: "#E0364F" };
-      const pts = cl.scatter || [];
-      Charts.mk(el("c-cluster"), {
-        textStyle: { color: t.sub },
-        grid: { left: 8, right: 24, top: 36, bottom: 8, containLabel: true },
-        legend: { top: 0, textStyle: { color: t.sub, fontSize: 11 } },
-        tooltip: { trigger: "item", backgroundColor: "#fff", borderColor: t.line,
-          textStyle: { color: t.ink, fontSize: 12 },
-          formatter: p => `${p.data.name}<br/>ROI: ${pctFmt(p.data.value[0])} · ${tr("metric.review_pass_rate")}: ${pctFmt(p.data.value[1])}${p.data.migrated ? " · " + tr("chart.cluster_scatter.migrated") : ""}` },
-        xAxis: { type: "value", name: "ROI", nameTextStyle: { color: t.sub },
-          axisLabel: { color: t.sub, fontSize: 10, formatter: v => (v * 100).toFixed(0) + "%" },
-          splitLine: { lineStyle: { color: t.line, type: "dashed", opacity: .6 } } },
-        yAxis: { type: "value", name: tr("metric.review_pass_rate"), min: 0, max: 1, nameTextStyle: { color: t.sub },
-          axisLabel: { color: t.sub, fontSize: 10, formatter: v => (v * 100).toFixed(0) + "%" },
-          splitLine: { lineStyle: { color: t.line, type: "dashed", opacity: .6 } } },
-        series: (cl.tiers || []).map(x => ({
-          name: te("enum.tier." + x.tier), type: "scatter", symbolSize: 9,
-          itemStyle: { color: tc[x.tier] || t.brand, opacity: .85 },
-          data: pts.filter(p => p.tier === x.tier).map(p => ({
-            value: [p.roi ?? 0, p.pass_rate ?? 0],
-            name: `${tr("lang." + p.lang)} · ${I18n.dramaName(p.drama, p.drama)}`,
-            migrated: p.migrated })),
-        })),
-      });
-    }
     const cols = [
       { key: "version_id", label: tr("field.version_id") }, { key: "lang_code", label: tr("field.lang_code") },
       { key: "actual_launch_date", label: tr("col.launch_date") },

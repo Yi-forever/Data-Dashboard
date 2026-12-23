@@ -13,7 +13,6 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import cluster
 from .schemas import LAUNCH_STATUSES, REVIEW_STATUSES
 
 PASS2 = ("一次通过", "返修后通过")
@@ -540,9 +539,7 @@ def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
             "title_words_note": "演示口径：剧目名固定词典分词，权重=窗口内上线版本30日归因收入，非真实评论文本；"
                                 "分色=关联剧目评论加权情感均值",
             "genre_bubbles": gb, "rev_matrix": rev_matrix},
-            "immature": immature,
-            "cluster": cluster.payload(c, {r["key"]: r["value"]
-                                           for r in c.execute("SELECT key, value FROM app_config")})}
+            "immature": immature}
 # ---------------------------------------------------------------- 8 资源管理
 def board_res(c: sqlite3.Connection, f: Filters) -> dict:
     vw, va = f.version_where()

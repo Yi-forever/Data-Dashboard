@@ -370,12 +370,11 @@ def main() -> int:
           not any(a["rule_code"] == "R8" and a["status"] in ("open", "accepted", "in_progress")
                   for a in req("GET", "/api/alerts")[1]["alerts"]))
     req("PUT", "/api/config", {"key": "ewma_enabled", "value": "1"})
-    # 聚类：启用 → 效果载荷 + R5 档位回归守卫 + R9 迁移
+    # 聚类（仅服务预警）：启用 → 效果板无聚类载荷 + R5 档位回归守卫 + R9 迁移
     req("PUT", "/api/config", {"key": "cluster_enabled", "value": "1"})
-    cl = req("GET", "/api/dashboard/effect")[1].get("cluster", {})
-    check("聚类启用：效果看板档位散点载荷", cl.get("enabled") is True
-          and len(cl.get("scatter", [])) >= 12 and len(cl.get("tiers", [])) >= 2,
-          f"k={cl.get('k')} n={len(cl.get('scatter', []))}")
+    eff_cl = req("GET", "/api/dashboard/effect")[1]
+    check("聚类启用：效果板不含聚类载荷（聚类仅服务预警）", "cluster" not in eff_cl,
+          str(list(eff_cl.keys()))[:120])
     c_on = _al.cfg(conn); c_on["cluster_enabled"] = "1"
     c_off = dict(c_on); c_off["cluster_enabled"] = "0"
     r5_on, r5_off = _al._r5(conn, c_on, None), _al._r5(conn, c_off, None)
@@ -395,8 +394,8 @@ def main() -> int:
               any(x["name"] == "prev_tier" for x in b9["evidence"])
               and any(x["name"] == "new_tier" for x in b9["evidence"]))
     req("PUT", "/api/config", {"key": "cluster_enabled", "value": "0"})
-    eff0 = req("GET", "/api/dashboard/effect")[1].get("cluster", {})
-    check("聚类关闭：payload 关闭 + 无 open R9（逐位回归）", eff0.get("enabled") is False
+    check("聚类关闭：无 open R9 + R5 无 tier 键（逐位回归）",
+          all("tier" not in x["evidence"] for x in r5_off)
           and not any(a["rule_code"] == "R9" and a["status"] in ("open", "accepted", "in_progress")
                       for a in req("GET", "/api/alerts")[1]["alerts"]))
     # 清理追加段测试数据 + 恢复快照
