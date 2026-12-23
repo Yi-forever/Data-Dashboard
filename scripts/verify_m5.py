@@ -128,13 +128,16 @@ def restore(conn, snap: dict) -> None:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    print("== M5 验收：R1–R7 规则引擎 + 简报 + 处置闭环 + 留痕 ==")
+    print("== M5 验收：R1–R9 规则引擎 + 简报 + 处置闭环 + 留痕 + EWMA/聚类 ==")
     _, health = req("GET", "/api/health")
     baseline_rows = health.get("rows", 0)
     check("health 基线", health.get("ok") is True, f"rows={baseline_rows}")
     conn = sqlite3.connect(DB, timeout=30)
     conn.row_factory = sqlite3.Row
     snap = snapshot(conn)
+    # 钉住 R8/聚类关闭 → 旧 31 项与 R1–R7 基线逐位一致（零回归守卫）
+    req("PUT", "/api/config", {"key": "ewma_enabled", "value": "0"})
+    req("PUT", "/api/config", {"key": "cluster_enabled", "value": "0"})
 
     # ---- A07/R1：ID 语种连续 2 日（12-01/02）提交 22、通过率 77.3% < 90% ----
     r1 = []
@@ -320,6 +323,91 @@ def main() -> int:
     _, health = req("GET", "/api/health")
     check("清理后行数回到基线", health.get("rows") == baseline_rows,
           f"{health.get('rows')} == {baseline_rows}")
+
+    # ==== R8 EWMA 自适应漂移 + 聚类（R9 档位迁移）追加段 ====
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from backend import adaptive as _ad, alerts as _al, cluster as _cl
+    conn = sqlite3.connect(DB, timeout=30)
+    conn.row_factory = sqlite3.Row
+    snap2 = snapshot(conn)
+    # 引擎单元：方向 / 冷启动 / 平稳（不依赖 HTTP 锚点）
+    stable = [(f"2026-11-{d:02d}", 0.9, 30) for d in range(1, 16)]
+    drop = stable[:-1] + [("2026-11-15", 0.5, 30)]
+    check("R8 单元：平稳不触发", _ad.ewma_scan(stable, .25, 3, 10, .005) is None)
+    check("R8 单元：骤降下穿触发", _ad.ewma_scan(drop, .25, 3, 10, .005) is not None)
+    check("R8 单元：冷启动门槛", _ad.ewma_scan(stable[:5], .25, 3, 10, .005) is None)
+    up = [(f"2026-11-{d:02d}", .02, 30) for d in range(1, 15)] + [("2026-11-15", .4, 30)]
+    dn = [(f"2026-11-{d:02d}", .30, 30) for d in range(1, 15)] + [("2026-11-15", .02, 30)]
+    check("R8 单元：延迟飙升上穿触发", _ad.ewma_scan(up, .25, 3, 10, .005, 1) is not None)
+    check("R8 单元：延迟改善不触发（方向正确）", _ad.ewma_scan(dn, .25, 3, 10, .005, 1) is None)
+    # HTTP 集成：VI 通过率骤降（样例锚点延至 12-02）
+    req("PUT", "/api/config", {"key": "ewma_enabled", "value": "1"})
+    dates = [f"2026-11-{d:02d}" for d in range(20, 31)] + ["2026-12-01"]
+    vi = []                                   # 每日唯一 episode（避免 v_version 跨日去重塌缩历史）
+    for di, d in enumerate(dates):
+        vi += [rec("VI", 1300 + di * 30 + k, d, review_status="通过") for k in range(30)]
+    vi += [rec("VI", 1300 + len(dates) * 30 + i, "2026-12-02",
+               review_status="驳回" if i >= 6 else "通过", reject_reason="文化适配") for i in range(30)]
+    post_records(vi)
+    req("POST", "/api/alerts/evaluate")
+    r8 = [a for a in req("GET", "/api/alerts")[1]["alerts"]
+          if a["rule_code"] == "R8" and a["lang_code"] == "VI" and a["metric_name"] == "review_pass_rate"]
+    check("R8 集成：VI 通过率骤降触发（medium）", len(r8) == 1 and r8[0]["severity"] == "medium",
+          f"n={len(r8)}")
+    if r8:
+        _, b8 = req("GET", f"/api/alerts/{r8[0]['alert_id']}")
+        check("R8 简报含证据趋势序列 + 基线证据", bool(b8.get("series"))
+              and any(x["name"] == "ewma_baseline" for x in b8["evidence"]))
+        need8 = {"rule.R8", "brief.attribution.R8", "brief.impact.R8", "brief.action.R8",
+                 "chart.ewma_trend", "metric.ewma_baseline"}
+        miss8 = [(loc, k) for loc, dd in dicts.items() for k in need8 if k not in dd]
+        check("R8 模板键 9 语言全覆盖", not miss8, str(miss8[:5]))
+    nb = len(req("GET", "/api/alerts")[1]["alerts"])
+    req("POST", "/api/alerts/evaluate")
+    check("R8 同键合并（重复评估不新增）", nb == len(req("GET", "/api/alerts")[1]["alerts"]))
+    req("PUT", "/api/config", {"key": "ewma_enabled", "value": "0"})
+    check("R8 开关关闭 → 无 open R8 预警（自动解除）",
+          not any(a["rule_code"] == "R8" and a["status"] in ("open", "accepted", "in_progress")
+                  for a in req("GET", "/api/alerts")[1]["alerts"]))
+    req("PUT", "/api/config", {"key": "ewma_enabled", "value": "1"})
+    # 聚类：启用 → 效果载荷 + R5 档位回归守卫 + R9 迁移
+    req("PUT", "/api/config", {"key": "cluster_enabled", "value": "1"})
+    cl = req("GET", "/api/dashboard/effect")[1].get("cluster", {})
+    check("聚类启用：效果看板档位散点载荷", cl.get("enabled") is True
+          and len(cl.get("scatter", [])) >= 12 and len(cl.get("tiers", [])) >= 2,
+          f"k={cl.get('k')} n={len(cl.get('scatter', []))}")
+    c_on = _al.cfg(conn); c_on["cluster_enabled"] = "1"
+    c_off = dict(c_on); c_off["cluster_enabled"] = "0"
+    r5_on, r5_off = _al._r5(conn, c_on, None), _al._r5(conn, c_off, None)
+    check("R5 档位回归守卫（关闭无 tier 键 / 启用有 tier 键）",
+          all("tier" not in x["evidence"] for x in r5_off)
+          and (all("tier" in x["evidence"] for x in r5_on) if r5_on else True))
+    conn.execute("UPDATE cluster_cell SET tier='high'")          # 构造上次全头部
+    conn.execute("UPDATE app_config SET value='0' WHERE key='cluster_hysteresis'")
+    conn.commit()
+    req("POST", "/api/alerts/evaluate")
+    r9 = [a for a in req("GET", "/api/alerts")[1]["alerts"] if a["rule_code"] == "R9"]
+    check("聚类 R9：档位下调迁移预警（medium）", len(r9) > 0 and r9[0]["severity"] == "medium",
+          f"n={len(r9)}")
+    if r9:
+        _, b9 = req("GET", f"/api/alerts/{r9[0]['alert_id']}")
+        check("R9 简报档位证据（prev/new tier）",
+              any(x["name"] == "prev_tier" for x in b9["evidence"])
+              and any(x["name"] == "new_tier" for x in b9["evidence"]))
+    req("PUT", "/api/config", {"key": "cluster_enabled", "value": "0"})
+    eff0 = req("GET", "/api/dashboard/effect")[1].get("cluster", {})
+    check("聚类关闭：payload 关闭 + 无 open R9（逐位回归）", eff0.get("enabled") is False
+          and not any(a["rule_code"] == "R9" and a["status"] in ("open", "accepted", "in_progress")
+                      for a in req("GET", "/api/alerts")[1]["alerts"]))
+    # 清理追加段测试数据 + 恢复快照
+    time.sleep(1.0)
+    conn.execute("DELETE FROM fact_record WHERE record_id LIKE 'T5%'")
+    conn.execute("DELETE FROM sync_log WHERE source IN ('manual','api')")
+    conn.commit()
+    req("POST", "/api/alerts/evaluate")
+    restore(conn, snap2)
+    conn.close()
+    check("R8/聚类段清理后回到基线", req("GET", "/api/health")[1].get("rows") == baseline_rows)
 
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n== 结果：{len(RESULTS) - len(failed)}/{len(RESULTS)} 通过 ==")

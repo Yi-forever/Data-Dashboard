@@ -37,7 +37,7 @@ for (const lc of LOCALES) {
 }
 /* 代码中使用的静态键全部存在 */
 const usedKeys = new Set();
-for (const f of ["i18n.js", "flags.js", "core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "flags.js", "covers.js", "core.js", "charts.js", "static-charts.js", "boards.js", "live.js"]) {
   const s = fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8");
   for (const m of s.matchAll(/\b(?:tr|this\.t)\(\s*"([a-zA-Z0-9_.]+)"/g)) usedKeys.add(m[1]);
 }
@@ -88,9 +88,9 @@ const documentStub = {
   addEventListener() {},
 };
 const CSS_VARS = {
-  "--brand": "#3D5BFF", "--brand2": "#19C2D8", "--ink": "#16233B", "--sub": "#5B6B85",
-  "--line": "#DCE4F0", "--na": "#9AA7BC", "--ok": "#1F3A6E", "--warn": "#F59E0B",
-  "--bad": "#E5484D", "--brand-soft": "rgba(61,91,255,.1)",
+  "--brand": "#3D5BFF", "--brand2": "#19C2D8", "--ink": "#14161F", "--sub": "#5C574A",
+  "--line": "#E4DCC6", "--na": "#9A9280", "--ok": "#0E9F6E", "--warn": "#C2760A",
+  "--bad": "#E0364F", "--brand-soft": "rgba(61,91,255,.1)", "--card": "#FFFFFF",
 };
 const captured = {};   // el.id → 最近一次 setOption
 const echartsStub = {
@@ -120,7 +120,7 @@ const sandbox = {
 };
 sandbox.window.matchMedia = sandbox.matchMedia;
 vm.createContext(sandbox);
-for (const f of ["i18n.js", "flags.js", "core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "flags.js", "covers.js", "core.js", "charts.js", "static-charts.js", "boards.js", "live.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8"), sandbox, { filename: f });
 }
 sandbox.__readJson = async p => JSON.parse(fs.readFileSync(path.join(ROOT, "frontend", p), "utf8"));
@@ -228,8 +228,11 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
   ok("ar hbar label→left", roi && roi.series[0].label.position === "left");
   sandbox.__data = data.version;
   vm.runInContext(`state.board = "version"; Charts.disposeAll(); Boards.render("version", __data);`, sandbox);
-  const cover = captured["c-cover"];
-  ok("ar donut legend→left", cover && cover.legend && cover.legend.left === 6);
+  /* 环形已迁移为手写 3D 饼（SC.pie3d，DOM 渲染）：断言扇区+图例存在 */
+  const coverHtml = getEl("c-cover").innerHTML;
+  ok("ar pie3d rendered (version coverage)", coverHtml.includes("pie3d") && coverHtml.includes("pie-legend"));
+  const statusHtml = getEl("c-status").innerHTML;
+  ok("ar treemap rendered (version status)", statusHtml.includes("tmap"));
   const gantt = captured["c-gantt"];
   ok("ar gantt yAxis→right", gantt && gantt.yAxis && gantt.yAxis.position === "right");
   await vm.runInContext(`I18n.setLocale("zh-CN", true)`, sandbox);

@@ -56,9 +56,9 @@ const documentStub = {
   createElement(tag) { return new El(tag); },
   addEventListener() {},
 };
-const CSS_VARS = { "--brand": "#3D5BFF", "--brand2": "#19C2D8", "--ink": "#16233B",
-  "--sub": "#5B6B85", "--line": "#DCE4F0", "--na": "#9AA7BC", "--ok": "#1F3A6E",
-  "--warn": "#F59E0B", "--bad": "#E5484D", "--brand-soft": "rgba(61,91,255,.1)" };
+const CSS_VARS = { "--brand": "#3D5BFF", "--brand2": "#19C2D8", "--ink": "#14161F",
+  "--sub": "#5C574A", "--line": "#E4DCC6", "--na": "#9A9280", "--ok": "#0E9F6E",
+  "--warn": "#C2760A", "--bad": "#E0364F", "--brand-soft": "rgba(61,91,255,.1)", "--card": "#FFFFFF" };
 const echartsStub = {
   init() { return { setOption() {}, on() {}, dispose() {}, isDisposed() { return false; }, resize() {} }; },
   getInstanceByDom() { return null; },
@@ -92,7 +92,7 @@ const sandbox = {
 };
 sandbox.window.matchMedia = sandbox.matchMedia;
 vm.createContext(sandbox);
-for (const f of ["i18n.js", "flags.js", "core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "flags.js", "covers.js", "core.js", "charts.js", "static-charts.js", "boards.js", "live.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8"), sandbox, { filename: f });
 }
 const run = code => vm.runInContext(code, sandbox);

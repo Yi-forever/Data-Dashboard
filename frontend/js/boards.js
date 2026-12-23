@@ -27,17 +27,44 @@ const Boards = (() => {
   const pctFmt = v => v == null ? "—" : fmtNum(v * 100, 1) + "%";
   /* 剧目显示名：中文界面原名，其他语言英文别名（§9.2） */
   const dramaLabel = r => I18n.dramaName(r.drama_id || (r.version_id || "").split("-")[0], r.drama_name);
-  const dramaCol = { key: "drama_name", get label() { return tr("filter.drama"); }, fmt: (v, r) => esc(dramaLabel(r)) };
+  /* 剧目媒体单元格：封面 + 剧名 + 题材（covers.js 纯显示层，新导入剧回退首字占位） */
+  const dramaCol = { key: "drama_name", get label() { return tr("filter.drama"); },
+    fmt: (v, r) => Covers.cell(r.drama_id || (r.version_id || "").split("-")[0], r.drama_name) };
+
+  /* 首页剧目海报矩阵（明亮静态版迁移）：封面+题材 chip+上线进度+30日收入+日趋势 */
+  function renderPosters(box, rows) {
+    if (!box) return;
+    if (!rows.length) { box.innerHTML = `<div class="empty-hint">${tr("common.empty")}</div>`; return; }
+    const sel = state.filters.drama;
+    box.innerHTML = `<div class="posters">` + rows.map((r, i) => {
+      const off = sel.length && !sel.includes(r.drama_id);
+      const name = I18n.dramaName(r.drama_id, r.drama_name);
+      const g = r.genre ? te(r.genre) : "";
+      const tip = [name, `${tr("tip.launched")}: ${fmtNum(r.launched ?? 0)}/${fmtNum(r.total)}`,
+        `${tr("tip.rev30")}: ${fmtMoney(r.rev)}`, `ROI: ${pctFmt(r.roi)}`].join(" · ");
+      return `<div class="poster ${off ? "off" : ""}" data-i="${i}" data-tip="${esc(tip)}">
+        ${Covers.img(r.drama_id, "pc", 156, 156, name)}
+        ${g ? `<span class="gchip">${esc(g)}</span>` : ""}
+        <div class="pinfo"><b>${esc(name)}</b>
+          <div class="prowm"><span>${fmtNum(r.launched ?? 0)}/${fmtNum(r.total)} ${esc(tr("tip.launched"))}</span><em>${fmtMoney(r.rev)}</em></div>
+          ${SC.sparkline(r.trend || [], Covers.color(r.drama_id))}
+        </div></div>`;
+    }).join("") + `</div>`;
+    box.querySelectorAll(".poster").forEach(n =>
+      n.addEventListener("click", () => toggleFilter("drama", rows[+n.dataset.i].drama_id)));
+  }
 
   /* ---------------- 1 首页 ---------------- */
   function home(d) {
     const c = d.charts;
     grid().innerHTML =
+      card("c-posters", tr("chart.drama_matrix"), tr("chart.drama_matrix.note"), "auto", true) +
       card("c-funnel", tr("chart.funnel"), tr("chart.funnel.note")) +
       card("c-daily", tr("chart.daily"), tr("chart.daily.note")) +
       card("c-langroi", tr("chart.langroi"), tr("chart.langroi.note"), "", false) +
       card("c-drama", tr("chart.drama_prog"), tr("chart.drama_prog.note"));
     tables().innerHTML = "";
+    renderPosters(el("c-posters"), c.drama_matrix || []);
     Charts.funnel(el("c-funnel"), c.funnel);
     Charts.combo(el("c-daily"), c.daily_output, "d", "n", "cyc", tr("series.launch_ver"), tr("series.cycle"));
     const roiRows = [...c.lang_roi].sort((a, b) => (a.roi ?? -1) - (b.roi ?? -1));
@@ -129,11 +156,21 @@ const Boards = (() => {
     grid().innerHTML =
       card("c-gantt", tr("chart.gantt"), tr("chart.gantt.note"), "gantt", true) +
       card("c-cover", tr("chart.cover"), tr("chart.cover.note")) +
+      card("c-status", tr("chart.status_dist"), tr("chart.status_dist.note")) +
       card("c-delay", tr("chart.delay_hist"), tr("chart.delay_hist.note")) +
       card("c-cycle", tr("chart.cycle"), tr("chart.cycle.note"), "", true);
-    const cover = [{ name: tr("series.covered"), value: c.lang_coverage }, { name: tr("series.uncovered"), value: Math.max(0, 8 - c.lang_coverage) }];
-    Charts.donut(el("c-cover"), cover, { nameKey: "name", valKey: "value", valLabel: tr("donut.val.langs"),
-      colors: { [tr("series.covered")]: t.brand, [tr("series.uncovered")]: t.na } });
+    /* 环形→3D 饼（明亮静态版迁移）：中心=已覆盖语种数 */
+    SC.pie3d(el("c-cover"), [
+      { label: tr("series.covered"), value: c.lang_coverage, color: t.brand },
+      { label: tr("series.uncovered"), value: Math.max(0, 8 - c.lang_coverage), color: "#E7DFCA" },
+    ], { size: 170, center: `${fmtNum(c.lang_coverage)}/8`, sub: tr("donut.val.langs") });
+    /* 版本状态矩形树图：未上线为 NULL 归并显示口径，不作为筛选值（与 DB 一致） */
+    const SCOLORS = { "按期上线": "#1FCBA0", "延期上线": "#FF5B4A", "未上线": "#C9C2AE" };
+    SC.treemap(el("c-status"), (c.status_dist || []).map(x => ({
+      label: te(x.status), value: x.n, color: SCOLORS[x.status] || "#FF9F1C", status: x.status,
+      clickable: x.status !== "未上线",
+      tip: `${te(x.status)} · ${fmtNum(x.n)} ${tu("个")}`.replace(/\s+$/, ""),
+    })), { onClick: r => toggleFilter("status", r.status) });
     Charts.hist(el("c-delay"), c.delay_hist, "d", "n", { xName: tr("axis.delay_d"), redAbove: 7 });
     const langs = c.cycle_split.map(r => r.lang);
     Charts.stacked(el("c-cycle"), langs, [
@@ -162,8 +199,15 @@ const Boards = (() => {
     grid().innerHTML =
       card("c-pareto", tr("chart.pareto"), tr("chart.pareto.note")) +
       card("c-langreason", tr("chart.lang_reason"), tr("chart.lang_reason.note"), "tall") +
+      card("c-reviewdist", tr("chart.review_dist"), tr("chart.review_dist.note")) +
       card("c-hours", tr("chart.hours"), tr("chart.hours.note"), "", true);
     Charts.pareto(el("c-pareto"), c.pareto);
+    /* 审核状态矩形树图（通过/驳回/未提交均为可筛选的真实状态值） */
+    const RVCOLORS = { "通过": "#1FCBA0", "驳回": "#FF5B4A", "未提交": "#FFD23F" };
+    SC.treemap(el("c-reviewdist"), (c.review_dist || []).map(x => ({
+      label: te(x.status), value: x.n, color: RVCOLORS[x.status] || "#FF9F1C", status: x.status,
+      tip: `${te(x.status)} · ${fmtNum(x.n)} ${tu("个")}`.replace(/\s+$/, ""),
+    })), { onClick: r => toggleFilter("status", r.status) });
     const langs = [...new Set(c.lang_reason.map(x => x.lang))].sort();
     const reasons = [...new Set(c.lang_reason.map(x => x.reason))];
     const palette = [t.brand, t.brand2, t.warn, t.bad, t.na];
@@ -227,12 +271,40 @@ const Boards = (() => {
     grid().innerHTML =
       card("c-roicost", tr("chart.roi_cost"), tr("chart.roi_cost.note"), "tall") +
       card("c-share", tr("chart.rev_share"), tr("chart.rev_share.note"), "tall") +
+      card("c-bubbles", tr("chart.genre_bubbles"), tr("chart.genre_bubbles.note"), "", true) +
+      card("c-heatmatrix", tr("chart.rev_matrix"), tr("chart.rev_matrix.note"), "auto", true) +
       card("c-sent", tr("chart.sent"), tr("chart.sent.note")) +
       card("c-topics", tr("chart.topics"), tr("note.topics")) +
-      card("c-wordcloud", tr("chart.title_words"), tr("note.title_words"), "", true);
+      card("c-wordcloud", tr("chart.title_words"), tr("note.title_words"), "auto", true) +
+      (d.cluster && d.cluster.enabled
+        ? card("c-cluster", tr("chart.cluster_scatter"), tr("chart.cluster_scatter.note"), "tall", true) : "");
     Charts.dualHbar(el("c-roicost"), c.lang_roi_cost, langClick);
-    Charts.donut(el("c-share"), c.revenue_share, { nameKey: "lang", valKey: "rev", valLabel: tr("donut.val.rev30"),
-      colors: LANG_COLORS, onClick: langClick });
+    /* 环形→3D 饼：中心=窗口30日归因收入合计（紧凑金额，Intl 本地化） */
+    const shareItems = (c.revenue_share || []).map(r => ({
+      label: tr("lang." + r.lang), val: r.lang, value: r.rev ?? 0, color: LANG_COLORS[r.lang] || t.brand }));
+    SC.pie3d(el("c-share"), shareItems, { size: 190,
+      center: fmtMoneyCompact(shareItems.reduce((s, x) => s + x.value, 0)),
+      sub: tr("donut.val.rev30"), onClick: r => toggleFilter("lang", r.val) });
+    /* 题材成本×收入气泡（封面=题材内30日收入最高剧目，点击→题材剧目集合筛选） */
+    SC.bubble(el("c-bubbles"), (c.genre_bubbles || []).map(g => ({
+      x: g.cost ?? 0, y: g.rev ?? 0, r: g.n, name: te(g.genre), genre: g.genre,
+      cover: Covers.byId(g.top_drama), dramas: g.dramas,
+      tip: [te(g.genre), `${tr("tip.cost_total")}: ${fmtMoney(g.cost)}`, `${tr("tip.rev30")}: ${fmtMoney(g.rev)}`,
+        `ROI: ${pctFmt(g.roi)}`, `${tr("tip.versions")}: ${fmtNum(g.n)}`, `${tr("tip.dramas_n")}: ${fmtNum(g.titles)}`].join(" · "),
+    })), { xLab: tr("axis.bubble_cost"), yLab: tr("axis.bubble_rev"),
+      xFmt: fmtMoneyCompact, yFmt: fmtMoneyCompact, onClick: r => dramaSetClick(r.dramas) });
+    /* 收入热力矩阵：语种行（国旗）+ 剧目行（封面），点击单元格联动筛选 */
+    const hm = c.rev_matrix || { dates: [], langs: [], dramas: [] };
+    const hrows = [
+      ...hm.langs.map(l => ({ lead: Flags.tip(l.lang), label: "", name: l.lang, values: l.values, kind: "lang", id: l.lang })),
+      ...hm.dramas.map(dr => {
+        const nm = I18n.dramaName(dr.drama_id, dr.drama_name);
+        return { lead: Covers.img(dr.drama_id, "hthumb", 21, 21, nm), label: nm, name: nm, values: dr.values, kind: "drama", id: dr.drama_id };
+      }),
+    ];
+    SC.heat(el("c-heatmatrix"), hrows, hm.dates, { rgb: SC.hexRgb(t.brand),
+      tip: (r, i) => `${r.name} · ${hm.dates[i]} · ${tr("tip.day_rev")}: ${fmtMoney(r.values[i])}`,
+      onClick: r => toggleFilter(r.kind === "lang" ? "lang" : "drama", r.id) });
     Charts.mk(el("c-sent"), {
       textStyle: { color: t.sub }, grid: { left: 8, right: 20, top: 36, bottom: 8, containLabel: true },
       legend: { top: 0, textStyle: { color: t.sub, fontSize: 11 } },
@@ -253,15 +325,45 @@ const Boards = (() => {
     });
     Charts.hbar(el("c-topics"), c.topics.map(r => ({ ...r, topic: te(r.topic) })),
       { catKey: "topic", valKey: "share", pct: true, name: tr("series.share") });
-    /* 剧目名关键词云：字号=30日归因收入权重（演示口径），点击词→相关剧目筛选 */
-    Charts.cloud(el("c-wordcloud"), c.title_words || [], {
-      catKey: "word", valKey: "rev",
-      tip: r => [te(r.word),
-        `${tr("tip.rev30")}: ${fmtMoney(r.rev)}`,
-        `${tr("tip.versions")}: ${fmtNum(r.n)}`,
-        `${tr("tip.drama")}: ${r.dramas.map(x => I18n.dramaName(x.id, x.name)).join(" · ")}`].join("\n"),
-      onClick: r => dramaSetClick(r.dramas.map(x => x.id)),
+    /* 剧目名词云：螺旋避让布局 + 情感分色（绿正/蓝中/红负），点击词→剧目集合筛选 */
+    const wcLegend = `<div class="wc-legend">
+      <span><i style="background:#0E9F6E"></i>${esc(tr("series.sent_pos"))}</span>
+      <span><i style="background:#3B5BFF"></i>${esc(tr("series.sent_neu"))}</span>
+      <span><i style="background:#E0364F"></i>${esc(tr("series.sent_neg"))}</span></div>`;
+    SC.cloud(el("c-wordcloud"), (c.title_words || []).map(w => ({ word: te(w.word), w: w.rev ?? 0, sent: w.sent, raw: w })), {
+      legend: wcLegend,
+      tip: w => [w.word, `${tr("tip.rev30")}: ${fmtMoney(w.raw.rev)}`, `${tr("tip.versions")}: ${fmtNum(w.raw.n)}`,
+        `${tr("tip.sent")}: ${w.sent == null ? "—" : pctFmt(w.sent)}`,
+        `${tr("tip.drama")}: ${w.raw.dramas.map(x => I18n.dramaName(x.id, x.name)).join(" · ")}`].join(" · "),
+      onClick: w => dramaSetClick(w.raw.dramas.map(x => x.id)),
     });
+    /* 聚类档位散点（EWMA 平滑特征；展示原始 ROI/通过率，档位为模型标注） */
+    if (d.cluster && d.cluster.enabled) {
+      const cl = d.cluster, tc = { high: "#0E9F6E", mid: "#3B5BFF", longtail: "#E0364F" };
+      const pts = cl.scatter || [];
+      Charts.mk(el("c-cluster"), {
+        textStyle: { color: t.sub },
+        grid: { left: 8, right: 24, top: 36, bottom: 8, containLabel: true },
+        legend: { top: 0, textStyle: { color: t.sub, fontSize: 11 } },
+        tooltip: { trigger: "item", backgroundColor: "#fff", borderColor: t.line,
+          textStyle: { color: t.ink, fontSize: 12 },
+          formatter: p => `${p.data.name}<br/>ROI: ${pctFmt(p.data.value[0])} · ${tr("metric.review_pass_rate")}: ${pctFmt(p.data.value[1])}${p.data.migrated ? " · " + tr("chart.cluster_scatter.migrated") : ""}` },
+        xAxis: { type: "value", name: "ROI", nameTextStyle: { color: t.sub },
+          axisLabel: { color: t.sub, fontSize: 10, formatter: v => (v * 100).toFixed(0) + "%" },
+          splitLine: { lineStyle: { color: t.line, type: "dashed", opacity: .6 } } },
+        yAxis: { type: "value", name: tr("metric.review_pass_rate"), min: 0, max: 1, nameTextStyle: { color: t.sub },
+          axisLabel: { color: t.sub, fontSize: 10, formatter: v => (v * 100).toFixed(0) + "%" },
+          splitLine: { lineStyle: { color: t.line, type: "dashed", opacity: .6 } } },
+        series: (cl.tiers || []).map(x => ({
+          name: te("enum.tier." + x.tier), type: "scatter", symbolSize: 9,
+          itemStyle: { color: tc[x.tier] || t.brand, opacity: .85 },
+          data: pts.filter(p => p.tier === x.tier).map(p => ({
+            value: [p.roi ?? 0, p.pass_rate ?? 0],
+            name: `${tr("lang." + p.lang)} · ${I18n.dramaName(p.drama, p.drama)}`,
+            migrated: p.migrated })),
+        })),
+      });
+    }
     const cols = [
       { key: "version_id", label: tr("field.version_id") }, { key: "lang_code", label: tr("field.lang_code") },
       { key: "actual_launch_date", label: tr("col.launch_date") },

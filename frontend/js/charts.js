@@ -15,18 +15,19 @@ const Charts = (() => {
       brand: get("--brand"), brand2: get("--brand2"), ink: get("--ink"),
       sub: get("--sub"), line: get("--line"), na: get("--na"),
       ok: get("--ok"), warn: get("--warn"), bad: get("--bad"),
-      soft: get("--brand-soft"),
+      soft: get("--brand-soft"), card: get("--card") || "#fff",
     };
   }
+  /* 明亮奶油主题（PR #1 迁移）：tooltip 白底墨描边硬投影，与手写图表统一观感 */
   function base(t) {
     return {
       textStyle: { color: t.sub, fontFamily: '"Segoe UI","Noto Sans SC","Noto Sans Arabic","Noto Sans Thai",sans-serif' },
       grid: rtl() ? { left: 20, right: 8, top: 36, bottom: 8, containLabel: true }
                   : { left: 8, right: 20, top: 36, bottom: 8, containLabel: true },
       tooltip: {
-        backgroundColor: "#fff", borderColor: t.line, borderWidth: 1,
+        backgroundColor: t.card, borderColor: t.ink, borderWidth: 1.5,
         textStyle: { color: t.ink, fontSize: 12 },
-        extraCssText: "box-shadow:0 8px 24px rgba(22,35,59,.12);border-radius:10px;",
+        extraCssText: "box-shadow:4px 4px 0 rgba(20,22,31,.9);border-radius:10px;",
       },
     };
   }
@@ -408,31 +409,8 @@ const Charts = (() => {
       ],
     }), onClick);
   }
-  /* 关键词云（CSS 标签云：字号∝sqrt(权重)，零插件依赖；词经 te() 翻译，
-     主题色 brand2→brand 插值，点击回调联动筛选，flex 逻辑布局 RTL 自动镜像；
-     DOM 文本可被 i18n 验收扫描，优于 canvas 词云） */
-  function cloud(el, rows, o) {
-    if (!el) return;
-    if (!rows.length) { el.innerHTML = `<div class="empty-hint">${tr("common.empty")}</div>`; return; }
-    const t = theme();
-    const vals = rows.map(r => r[o.valKey] ?? 0);
-    const max = Math.max(...vals), min = Math.min(...vals);
-    const span = Math.max(1e-9, max - min);
-    const pa = /^#(..)(..)(..)$/.exec(t.brand2), pb = /^#(..)(..)(..)$/.exec(t.brand);
-    const mix = k => {
-      if (!pa || !pb) return t.brand;
-      const ch = i => Math.round(parseInt(pa[i], 16) + (parseInt(pb[i], 16) - parseInt(pa[i], 16)) * k);
-      return `rgb(${ch(1)},${ch(2)},${ch(3)})`;
-    };
-    el.innerHTML = `<div class="word-cloud">` + rows.map((r, i) => {
-      const k = Math.sqrt(((r[o.valKey] ?? 0) - min) / span);
-      const label = te(r[o.catKey]);
-      const tip = o.tip ? o.tip(r) : label;
-      return `<b class="wc-word" data-i="${i}" style="font-size:${(12 + 18 * k).toFixed(1)}px;color:${mix(k)}" title="${esc(tip)}">${esc(label)}</b>`;
-    }).join("") + `</div>`;
-    if (o.onClick) el.querySelectorAll(".wc-word").forEach(b =>
-      b.addEventListener("click", () => o.onClick(rows[+b.dataset.i])));
-  }
+  /* 关键词云已迁移至 static-charts.js（SC.cloud：螺旋避让布局 + 情感分色，
+     PR #1 明亮静态版迁移）；ECharts 图表全保留，仅 base() 重调奶油主题。 */
   return { theme, mk, disposeAll, grad, pct,
-    funnel, combo, hbar, stacked, scatter, hist, pareto, donut, heatmap, gauge, gantt, progressDual, dualHbar, cloud };
+    funnel, combo, hbar, stacked, scatter, hist, pareto, donut, heatmap, gauge, gantt, progressDual, dualHbar };
 })();

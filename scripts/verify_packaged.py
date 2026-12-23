@@ -53,7 +53,10 @@ check("首页含导入按钮", 'id="btn-import"' in html)
 with urllib.request.urlopen(BASE + "/i18n/en.json", timeout=30) as r:
     en = json.loads(r.read())
 check("en 字典含 import/edit/新图表键", "import.button" in en and "edit.button" in en
-      and "chart.genre_launch" in en and "chart.title_words" in en and len(en) == 631, str(len(en)))
+      and "chart.genre_launch" in en and "chart.title_words" in en
+      and "chart.drama_matrix" in en and "chart.genre_bubbles" in en and "chart.rev_matrix" in en
+      and "rule.R8" in en and "rule.R9" in en and "chart.cluster_scatter" in en
+      and "chart.ewma_trend" in en and len(en) == 674, str(len(en)))
 with urllib.request.urlopen(BASE + "/js/live.js", timeout=30) as r:
     js = r.read().decode("utf-8")
 check("live.js 含 openImport/openEdit", "openImport()" in js and "openEdit" in js)
@@ -88,8 +91,14 @@ with urllib.request.urlopen(BASE + "/js/charts.js", timeout=30) as r:
     cj = r.read().decode("utf-8")
 with urllib.request.urlopen(BASE + "/js/boards.js", timeout=30) as r:
     bj = r.read().decode("utf-8")
-check("前端含题材条形/零依赖词云卡片", "wc-word" in cj and "cloud" in cj
-      and "c-genre" in bj and "c-wordcloud" in bj)
+with urllib.request.urlopen(BASE + "/js/static-charts.js", timeout=30) as r:
+    sj = r.read().decode("utf-8")
+with urllib.request.urlopen(BASE + "/js/covers.js", timeout=30) as r:
+    cv = r.read().decode("utf-8")
+check("前端含题材条形/手写图表/封面资产", "c-genre" in bj and "c-wordcloud" in bj
+      and "c-posters" in bj and "c-bubbles" in bj and "c-heatmatrix" in bj
+      and "wcword" in sj and "pie3d" in sj and "treemap" in sj
+      and "COVERS" in cv and "GENRE_COLORS" in cv and "data:image/jpeg;base64," in cv)
 st, d = req("GET", "/api/dashboard/launch?d1=2026-11-01&d2=2026-11-30")
 gl = (d.get("charts") or {}).get("genre_launch") or []
 check("上线题材结构（6题材/占比和1/含剧目清单）", st == 200 and len(gl) == 6
@@ -97,9 +106,28 @@ check("上线题材结构（6题材/占比和1/含剧目清单）", st == 200 an
       and all(x.get("dramas") for x in gl), str(d)[:120])
 st, d = req("GET", "/api/dashboard/effect?d1=2026-11-01&d2=2026-11-30")
 tw = (d.get("charts") or {}).get("title_words") or []
-check("剧目名关键词云（18词/权重降序/含剧目清单）", st == 200 and len(tw) == 18
+check("剧目名关键词云（18词/权重降序/含剧目清单/情感分色）", st == 200 and len(tw) == 18
       and all(tw[i]["rev"] >= tw[i + 1]["rev"] for i in range(len(tw) - 1))
-      and all(x.get("dramas") for x in tw), str(d)[:120])
+      and all(x.get("dramas") for x in tw) and all("sent" in x for x in tw), str(d)[:120])
+gbs = (d.get("charts") or {}).get("genre_bubbles") or []
+rm = (d.get("charts") or {}).get("rev_matrix") or {}
+check("题材气泡+收入热力矩阵（6题材/30日/8语种/10剧）", len(gbs) == 6
+      and all(g.get("dramas") and g.get("top_drama") for g in gbs)
+      and len(rm.get("dates", [])) == 30 and len(rm.get("langs", [])) == 8
+      and len(rm.get("dramas", [])) == 10
+      and all(len(x["values"]) == 30 for x in rm.get("langs", []) + rm.get("dramas", [])), str(d)[:120])
+st, d = req("GET", "/api/dashboard/home?d1=2026-11-01&d2=2026-11-30")
+dm = (d.get("charts") or {}).get("drama_matrix") or []
+check("首页剧目海报矩阵（10剧/含趋势/题材）", st == 200 and len(dm) == 10
+      and all(len(x.get("trend", [])) == 30 and x.get("genre") for x in dm), str(d)[:120])
+st, d = req("GET", "/api/dashboard/version?d1=2026-11-01&d2=2026-11-30")
+sd = (d.get("charts") or {}).get("status_dist") or []
+check("版本状态构成（树图数据）", st == 200 and len(sd) >= 2
+      and all(x.get("status") and x.get("n") for x in sd), str(d)[:120])
+st, d = req("GET", "/api/dashboard/review?d1=2026-11-01&d2=2026-11-30")
+rd = (d.get("charts") or {}).get("review_dist") or []
+check("审核状态构成（树图数据）", st == 200 and len(rd) >= 2
+      and all(x.get("status") and x.get("n") for x in rd), str(d)[:120])
 
 # 清理本次 seed 批次留痕（打包库旁 data/localization.db；路径由 /api/health 的 db 字段给出）
 db_path = Path(sys.argv[1]) if len(sys.argv) > 1 else None

@@ -1,7 +1,7 @@
 # 短剧出海 · 本地化运营数据看板
 
 9 大看板 · FastAPI + SQLite + SSE 实时追加 · 9 语言界面（含阿拉伯语 RTL）。
-需求与详细设计见《数据看板设计文档.md》（BRD 口径 F01–F08 / 预警 R1–R7 / 验收 A01–A10）。
+需求与详细设计见《数据看板设计文档.md》（BRD 口径 F01–F08 / 预警 R1–R9 / 验收 A01–A10）。
 
 ## 快速开始
 
@@ -30,15 +30,17 @@ backend/            FastAPI 后端
   importer.py       Excel 流式导入 + 对账（python -m backend.importer）
   metrics.py        统一筛选构建器 + 九看板聚合 + 明细/下钻（M2）
   realtime.py       事件总线（seq/环形缓冲/补发）+ 写入管道 + 数据模拟器（M3）
-  alerts.py         规则引擎 R1–R7 + 五段式简报 + 处置状态机（M5）
+  alerts.py         规则引擎 R1–R9 + 五段式简报 + 处置状态机（M5）
+  adaptive.py       R8 EWMA 自适应漂移（无状态双递推 z/v，三指标方向性穿限，纯 Python）
+  cluster.py        K-均值聚类（EWMA 平滑特征 + 轮廓系数选 k + 档位/滞回 + R9 迁移，纯 Python）
   app.py            API 入口（dashboard / records / alerts / config / stream / simulator）+ 静态托管
 scripts/            检查与验收脚本
   verify_m1.py      M1 验收（A01–A04，11 项）
   verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器/修改/删除，32 项，自动清理测试数据）
-  verify_m4.js      M4 验收（U4：9 语言覆盖率/无残留中文/RTL/Intl，40 项）
-  verify_m5.py      M5 验收（A07–A10：R1–R7 触发/门控/简报/处置/留痕，31 项，自动清理并恢复快照）
+  verify_m4.js      M4 验收（U4：9 语言覆盖率/无残留中文/RTL/Intl，43 项）
+  verify_m5.py      M5 验收（A07–A10：R1–R9 触发/门控/简报/处置/留痕 + EWMA/聚类，47 项，自动清理并恢复快照）
   verify_import.py  导入通道验收（G1：三模式/校验/契约/模板，13 项，自动清理恢复基线）
-  verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源，12 项）
+  verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源 + 新图表聚合，19 项）
   verify_security.py 安全加固验收（回环守卫 Host/Origin + 启动自检/资源准入，23 项）
   collect_forensics.ps1 客户机只读一键取证（事件/磁盘/杀软/补丁/启动项/运行痕迹→zip；支持工具，不入发行包）
   collect_forensics.bat 取证脚本双击包装（建议右键以管理员身份运行）
@@ -50,22 +52,23 @@ scripts/            检查与验收脚本
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
 frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   index.html        SPA 壳（顶栏/左导航/筛选栏/图表网格/抽屉）
-  css/app.css       设计令牌 + 九看板独立主题 + 轻玻璃拟态
+  css/app.css       设计令牌 + 九看板独立主题 + 明亮奶油墨描边硬投影（PR #1 迁移）
   js/i18n.js        九语言引擎（tr/te/剧目别名、?lang= 覆盖、localStorage、RTL）（M4）
-   js/flags.js       语种国旗（内嵌 SVG data URI + ECharts rich；纯显示层，不污染类目/筛选契约）
-
+  js/flags.js       语种国旗（内嵌 SVG data URI + ECharts rich；纯显示层，不污染类目/筛选契约）
+  js/covers.js      剧目封面资产（10 张 base64 剧照 + 题材色板；纯显示层，新导入剧回退首字占位）
   js/core.js        状态/路由/筛选/chip/KPI countUp/记录抽屉/预警简报抽屉（M5）
   js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选，RTL 镜像）
+  js/static-charts.js 手写 SVG/CSS 图表（3D 饼/矩形树图/封面气泡/热力矩阵/螺旋词云/sparkline/EWMA 趋势 + 单例 #tip）
   js/boards.js      九看板渲染器（§6.1–6.9）
   js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
-  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 631 键）
+  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 674 键）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
 ## 九看板独立配色（M2 用户需求）
 
-切换左侧导航时 `body[data-board]` 切换整套 CSS 令牌：背景色相、导航高亮、
-KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）：
+切换左侧导航时 `body[data-board]` 切换整套 CSS 令牌：导航高亮、KPI 顶条、
+图表系列渐变、弥散光晕同步变化（奶油纸底 `#FFFBF0` + 2px 墨描边 + 硬投影基底不变）：
 
 | 看板 | 主题 | 主色 |
 |---|---|---|
@@ -79,7 +82,31 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 | 资源管理 | 橄榄绿 | #65A30D / #A3E635 |
 | 预警与质量 | 正红 | #DC2626 / #F87171 |
 
-语种色板（系列识别）与状态色（藏蓝/橙/红/灰）保持全局一致，不随主题变化（BRD 色彩语义约束）。
+语种色板（系列识别）与状态色（绿/琥珀/红/灰）保持全局一致，不随主题变化（BRD 色彩语义约束）。
+
+## 明亮视觉迁移（PR #1 静态展示版 → 动态 SPA）
+
+静态展示版（`本地化运营驾驶舱_明亮静态展示版.html`）的视觉与手写图表已整体迁入动态 SPA，
+录入/导入/编辑删除/SSE/预警/九语言全部保留，后端只增不改（现有字段与口径零变动）：
+
+- **视觉**：奶油纸底 + 墨描边 + 硬投影卡片；入场动效（cardIn/pieIn/barGrowX/chipPop/navPop/wcIn）
+  仅在看板/筛选切换时播放，SSE 增量刷新不重播；`prefers-reduced-motion` 全量降级；
+  三档响应式（1280 收起实时流 / 1024 图标+文字侧栏 / 640 顶置横滑导航）。
+- **手写图表**（`js/static-charts.js`，零插件依赖，与 ECharts 共用主题令牌）：
+  3D 饼图（版本语种覆盖、效果收入份额，中心紧凑金额 Intl 本地化）、
+  矩形树图（版本状态构成、审核状态构成）、题材成本×收入封面气泡、
+  收入热力矩阵（语种×日期 + 剧目×日期）、螺旋避让词云（真实 `title_words`，
+  情感分色：绿正/蓝中/红负，不搬运静态页硬编码演示词）、海报卡 sparkline。
+  悬浮提示统一走单例 `#tip`（data-tip 事件委托）；全部点击联动全局筛选。
+- **封面**（`js/covers.js`）：10 张 base64 剧照按剧目中文名映射，经 `state.meta.dramas`
+  解析 drama_id；首页剧目海报矩阵（进度+30日收入+日趋势）、表格/抽屉媒体单元格、
+  气泡/热力封面；新导入剧无封面时回退首字占位块。不改数据库、不进 API 契约。
+- **后端新增聚合**（全走现有 Filters，口径注明）：home `drama_matrix`/`matrix_dates`、
+  version `status_dist`、review `review_dist`、effect `genre_bubbles`/`rev_matrix`、
+  `title_words.sent`（关联剧目评论加权情感均值）。
+- **i18n**：9 字典各 674 键（迁移 +19 → 650，R8/聚类 +24 → 674）；题材/状态/关键词枚举键原已全覆盖。
+- **验收**：smoke_frontend / verify_m4（43 项）/ verify_packaged（19 项）已同步新断言；
+  开发服与打包净目录 exe 双环境全绿。
 
 ## 实时数据链路（M3）
 
@@ -121,7 +148,7 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **9 种界面语言**：简体中文 / English / Français / Español / Português / العربية（RTL）/
   ไทย / Tiếng Việt / Bahasa Indonesia。顶栏 🌐 下拉以原生语言名显示；
   选择持久化到 localStorage，`?lang=ar` 参数可覆盖；切换即时生效不刷新页面。
-- **字典**：`frontend/i18n/{code}.json` 各 631 键（nav/kpi/field/chart/series/enum/
+- **字典**：`frontend/i18n/{code}.json` 各 674 键（nav/kpi/field/chart/series/enum/
   drama/form/live/soft/toast/rule/metric/brief/action…）；缺失键回退 en 字典并控制台告警。
   翻译函数命名 `tr()`（避免与图表主题局部变量 `t` 遮蔽），数据枚举经 `te()` 翻译。
 - **数据值翻译**：API 返回的中文枚举（验收/审核/上线状态、驳回原因、题材、市场、
@@ -132,19 +159,27 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
   金额统一人民币口径，仅展示格式本地化（`Intl` CNY，不做汇率换算）；
   同步时间 `Intl.DateTimeFormat`；版本号/ID/日期保持 LTR（`bdi`/CSS 隔离）。
 - **RTL（阿拉伯语）**：`html[dir=rtl]`，导航/实时面板/抽屉随 flex 逻辑属性自动镜像；
-  ECharts 条形图 yAxis 右置 + xAxis 反向 + 标签左置，环图 legend 换侧，
+  ECharts 条形图 yAxis 右置 + xAxis 反向 + 标签左置，手写 3D 饼/树图/词云随 flex 逻辑属性自动镜像，
   甘特/热力 y 轴右置（时间轴保持 LTR）；跑马灯滚动反向。
 - **界面语言 ≠ 数据语种**：两者独立存储互不联动（§9.6）——界面选阿拉伯语仍可筛选英语版本数据。
-- **验收**：`node scripts/verify_m4.js`（40 项：9 字典键集一致且覆盖代码全部用键、
+- **验收**：`node scripts/verify_m4.js`（43 项：9 字典键集一致且覆盖代码全部用键、
   9 语言 × 9 看板 + 抽屉/录入表单/实时区渲染无残留中文与键名、ar RTL 断言、Intl 格式）。
 
 ## 智能预警与处置闭环（M5）
 
-- **规则引擎 R1–R7**（`backend/alerts.py`，BRD 表 12）：审核合规（连续 2 日通过率<90% 且日提交≥20）、
+- **规则引擎 R1–R9**（`backend/alerts.py`，BRD 表 12）：审核合规（连续 2 日通过率<90% 且日提交≥20）、
   质量环比（一次通过率降≥10pp 且两窗样本≥30）、周期失控（平均周期>10 天且积压>3 天产能）、
   成本超支（>预算×1.2 且返修≥2）、回收不足（两成熟窗 ROI<80% 且成本≥5 万）、
   口碑恶化（负向占比>25% 且评论≥200）、数据质量（延迟>2h 或状态缺失占比>1%）。
-  先样本量/成熟度门控再判阈值；阈值全部存 `app_config`（21 项），`PUT /api/config` 变更留痕（`config_log`）并触发重评估。
+  先样本量/成熟度门控再判阈值；阈值全部存 `app_config`（34 项），`PUT /api/config` 变更留痕（`config_log`）并触发重评估。
+- **R8 EWMA 自适应漂移**（`backend/adaptive.py`，默认启用，零新依赖）：语种级通过率/ROI/延迟占比三指标，
+  无状态双递推 z/v 重算（判定基线不含当日点防自污染），沿不利方向穿基线±k·σ 控制限触发（通过率/ROI 下穿、延迟上穿）；
+  冷启动≥10 日点 + 日样本门控 + σ 下限防平稳误报；与 R1/R5 绝对阈值双轨互补（报突变不报低位）。
+  简报抽屉附证据趋势图（`SC.trend` 基线/控制限虚线）。7 个 `ewma_*` 配置键可调。
+- **聚类档位（R5 增强）+ R9 簇迁移**（`backend/cluster.py`，默认关闭，零新依赖）：K-均值（EWMA 平滑比率特征、
+  轮廓系数选 k、`random.Random(42)` 确定性、滞回防闪）把 80 个语种×剧目细胞分头部/腰部/长尾；
+  启用时 R5 按档位红线（1.0/0.8/0.6）替代一刀切、R9 报档位下调（多维结构性退化）；效果看板档位散点标注。
+  **展示路径一律原始聚合**，EWMA 仅平滑聚类输入；`cluster_enabled=0` 时 R5 逐位回归守卫。
 - **评估时机**：写入后后台增量评估（受影响语种，200ms 合并窗，不阻塞写入链路）
   + 启动全量 + 每日 00:05 全量复核 + `POST /api/alerts/evaluate` 手动；
   同根因（rule|lang|drama|version|metric）合并更新 `last_seen`，条件消失自动 `resolved`；
@@ -158,8 +193,9 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **R7 冻结**：数据级预警未解除时所有看板返回 `advice_frozen=true`，全局显示质量横幅（BRD 数据质量优先）。
 - **近似口径**（数据源限制，简报中注明）：R3 审校产能用配置默认 8 版/日（审校日历未接入）；
   R4 预算以语种平均单集成本为代理；R6 负向=情感分<0.4 记录的评论占比。
-- **验收**：`uv run python scripts/verify_m5.py`（31 项：构造样例触发 R1–R7 + 样本量/连续窗口反例、
-  SSE 推送、简报结构与 9 语言键覆盖、处置状态机、阈值/处置留痕、自动解除；结束恢复数据与预警快照）。
+- **验收**：`uv run python scripts/verify_m5.py`（47 项 = 31 旧项原样 + 16 R8/聚类项：构造样例触发 R1–R7 + 样本量/连续窗口反例、
+  SSE 推送、简报结构与 9 语言键覆盖、处置状态机、阈值/处置留痕、自动解除；EWMA 方向/冷启动单元 + VI 骤降集成 +
+  聚类载荷/R5 档位回归守卫/R9 迁移/开关关闭；开始钉开关保证旧项零回归，结束恢复数据与预警快照）。
 
 ## 性能与缓存
 
@@ -196,8 +232,12 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - [x] M2 九看板只读 API + 前端页面 + 筛选下钻 + 九看板独立配色主题
 - [x] M3 写入 API + SSE + 滚动面板/跑马灯 + 录入表单/模拟器（U2/U3）
 - [x] M4 九语言 i18n + RTL + Intl 本地化格式（U4）
-- [x] M5 预警引擎 R1–R7 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
-      （M1 11/11 · M3 32/32 · M4 40/40 · M5 31/31 · 前端冒烟通过）
+- [x] M5 预警引擎 R1–R9 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
+      （M1 11/11 · M3 32/32 · M4 43/43 · M5 47/47 · 导入 13/13 · 性能 64/64 · 安全 23/23 · 缓存 13/13 · 国旗 6/6 · 前端冒烟通过）
+- [x] 自适应挖掘升级（R8 EWMA 三指标全量默认启用 + K-均值聚类档位/R9 迁移，纯 Python 零新依赖）；
+      展示一律原始、EWMA 仅平滑聚类输入；R1–R7 旧 31 项逐位零回归；i18n 674 键 ×9
+- [x] 明亮视觉迁移（PR #1 静态展示版 → SPA）：奶油主题 + 手写图表 + 封面资产 + 入场动效 + 三档响应式；
+      打包净目录验收 19/19（dist/LocalizationDashboard-win-x64.zip）
 ## Windows 打包与部署（目标机无 Python / 无 Node）
 
 产物为 **PyInstaller onedir** 便携目录：解释器与全部依赖冻结在内，目标机零安装。

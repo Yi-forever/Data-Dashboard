@@ -54,6 +54,14 @@ function fmtMoney(v) {
     { style: "currency", currency: "CNY", maximumFractionDigits: 0 });
   return nfCache[key].format(v);
 }
+/* 紧凑金额（3D 饼中心/气泡轴刻度）：Intl compact，随界面语言本地化 */
+function fmtMoneyCompact(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  const key = I18n.locale + ":cnyC";
+  nfCache[key] = nfCache[key] || new Intl.NumberFormat(I18n.locale,
+    { style: "currency", currency: "CNY", notation: "compact", maximumFractionDigits: 1 });
+  return nfCache[key].format(v);
+}
 function fmtDateTime(iso) {
   if (!iso) return "—";
   const d = new Date(String(iso).replace(" ", "T"));
@@ -270,8 +278,13 @@ const boardCache = new Map();
 const boardKey = board => board + "|" + JSON.stringify(filterParams());
 function paintBoard(board, data, key) {
   state.data = data;
+  /* 入场动效仅在看板/筛选变化时播放；SSE/编辑触发的同键刷新不重播（防闪烁） */
+  const animate = state.lastPaintKey !== key;
+  state.lastPaintKey = key;
   state.paintedKey = key;
   $("#quality-banner").hidden = !(data.quality_banner || data.advice_frozen);
+  $("#kpis").classList.toggle("enter", animate);
+  $("#charts").classList.toggle("enter", animate);
   renderKpis(data.kpis || []);
   Charts.disposeAll();                        // 释放旧实例，防止筛选刷新时泄漏
   Boards.render(board, data);
@@ -448,7 +461,7 @@ async function openRecord(recordId) {
     ], d.timeline);
     $("#drawer").innerHTML = `
       <button class="close-x" title="${tr("common.close")}">×</button>
-      <h2>${esc(I18n.dramaName(rec.drama_id, rec.drama_name))} · <bdi>${esc(rec.version_id)}</bdi></h2>
+      <h2>${Covers.img(rec.drama_id, "cthumb", 26, 26, I18n.dramaName(rec.drama_id, rec.drama_name))}${esc(I18n.dramaName(rec.drama_id, rec.drama_name))} · <bdi>${esc(rec.version_id)}</bdi></h2>
       <div class="drawer-sub">${esc(rec.record_id)} · ${esc(rec.stat_date)} · source=${esc(rec.source || "import")}</div>
       <div class="field-grid">${fields}</div>
       <div class="drawer-section-title">${tr("drawer.timeline", { n: fmtNum(d.timeline.length) })}</div>${tl}
@@ -475,6 +488,8 @@ function fmtByKind(v, kind) {
   if (kind === "money") return fmtMoney(v);
   if (kind === "days") return fmtNum(v, 1);
   if (kind === "ratio") return fmtNum(v, 2) + "×";
+  if (kind === "num2") return fmtNum(v, 2);
+  if (kind === "tier") return te("enum.tier." + v);
   return fmtNum(v, 0);
 }
 /* 证据行名称：metric.* / field.* 字典优先，其余走 te()（枚举/日期原样） */
@@ -506,6 +521,14 @@ async function openAlert(alertId) {
     }).join("");
     const ev = d.evidence.map(r =>
       `<div class="ev-row"><span>${esc(evName(r.name))}</span><b>${esc(fmtByKind(r.n, r.kind))}</b></div>`).join("");
+    /* R8 证据趋势：序列 + 基线/控制限虚线（SC.trend；其余规则无 series，不渲染） */
+    const trend = (d.series && d.series.length) ? `
+      <div class="drawer-section-title">${tr("chart.ewma_trend")}</div>
+      <div class="brief-trend">${SC.trend(d.series.map(p => p.x), {
+        baseline: (d.evidence.find(r => r.name === "ewma_baseline") || {}).n,
+        limit: a.threshold })}
+        <div class="trend-legend"><span><i class="tl-base"></i>${tr("chart.ewma_trend.base")}</span><span><i class="tl-limit"></i>${tr("chart.ewma_trend.limit")}</span></div>
+      </div>` : "";
     const recs = (d.records || []).map(id =>
       `<button class="btn small rec-chip" data-id="${esc(id)}"><bdi>${esc(id)}</bdi></button>`).join("");
     const hist = d.history.length ? dataTable([
@@ -531,6 +554,7 @@ async function openAlert(alertId) {
       ${secs}
       <div class="drawer-section-title">${tr("brief.evidence")}</div>
       <div class="ev-list">${ev || `<div class="empty-hint">${tr("common.empty")}</div>`}</div>
+      ${trend}
       <div class="brief-drill">
         <button class="btn small" id="aa-drill">${tr("brief.drill")}</button>
         ${recs ? `<span class="rec-chips">${recs}</span>` : ""}

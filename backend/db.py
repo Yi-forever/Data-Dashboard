@@ -195,6 +195,19 @@ CREATE TABLE IF NOT EXISTS config_log (
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 
+-- 聚类模型表（K-均值，EWMA 平滑特征；展示路径 board_* 不读这些表，仅预警/效果标注引用）
+CREATE TABLE IF NOT EXISTS cluster_run (
+  run_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at   TEXT, k INTEGER, silhouette REAL,
+  data_version INTEGER, n_cells INTEGER, n_migrated INTEGER
+);
+CREATE TABLE IF NOT EXISTS cluster_cell (
+  cell_id    TEXT PRIMARY KEY,
+  lang_code  TEXT, drama_id TEXT, cluster_id INTEGER,
+  tier       TEXT, prev_tier TEXT, migrated INTEGER DEFAULT 0,
+  dist       REAL, features TEXT, run_id INTEGER
+);
+
 -- 写计数器：任何业务表写入经触发器 +1，作为看板响应缓存的精确失效指纹
 -- （聚合指纹会漏掉状态型 UPDATE/成本互偿/处置流转/sync_log 写入等内容变化）
 CREATE TABLE IF NOT EXISTS data_version (
@@ -229,6 +242,8 @@ CREATE TRIGGER IF NOT EXISTS trg_dv_rc_ad AFTER DELETE ON resource_calendar BEGI
   UPDATE data_version SET v=v+1 WHERE id=1; END;
 CREATE TRIGGER IF NOT EXISTS trg_dv_rc_au AFTER UPDATE ON resource_calendar BEGIN
   UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_cr_ai AFTER INSERT ON cluster_run BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
 """
 
 # 默认配置（阈值/口径版本，改动留痕；设计文档 §11.1）
@@ -255,6 +270,21 @@ DEFAULT_CONFIG = {
     "r6_min_comments": ("200", "R6 最小有效评论数"),
     "r6_negative_sentiment": ("0.4", "R6 负向判定情感分上限（近似口径）"),
     "r7_missing_ratio": ("0.01", "R7 延迟/状态缺失占比阈值"),
+    # R8 EWMA 自适应漂移（最小可行挖掘升级；纯 Python 无状态重算，与 R1–R7 双轨）
+    "ewma_enabled": ("1", "R8 EWMA 自适应漂移开关（0=关闭）"),
+    "ewma_lambda": ("0.25", "R8 EWMA 平滑系数 λ（0<λ≤1，越大越重近期）"),
+    "ewma_k": ("3.0", "R8 控制限倍数 k（基线±k·σ 沿不利方向穿限触发）"),
+    "ewma_min_points": ("10", "R8 冷启动最少历史有效日点"),
+    "ewma_min_n": ("20", "R8 日最小样本（通过率提交数/延迟记录数）"),
+    "ewma_min_versions": ("3", "R8 ROI 序列日最小成熟版本数"),
+    "ewma_sigma_floor": ("0.005", "R8 σ 下限（防平稳序列零方差误报）"),
+    # 聚类（K-均值，EWMA 平滑特征；默认关闭 → R5 逐位不变，回归守卫）
+    "cluster_enabled": ("0", "聚类开关（0=关闭，R5 用绝对红线；1=启用档位阈值+簇迁移）"),
+    "cluster_tier_lines": ("1.0,0.8,0.6", "聚类启用时 R5 档位红线（头部,腰部,长尾）"),
+    "cluster_k_max": ("4", "聚类候选最大簇数（k 从 2 到此值按轮廓系数选）"),
+    "cluster_min_cells": ("12", "聚类最少细胞数（不足则跳过）"),
+    "cluster_hysteresis": ("0.9", "簇迁移滞回裕度（新质心距离<旧×此值才换簇，防闪）"),
+    "cluster_ewma_lambda": ("0.25", "聚类比率特征的 EWMA 平滑系数"),
 }
 
 

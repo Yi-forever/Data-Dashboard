@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """M5 智能预警规则引擎（设计文档 §11，BRD 表 12）。
 
-- R1–R7 阈值全部读 app_config（版本化留痕，PUT /api/config）；
+- R1–R8 阈值全部读 app_config（版本化留痕，PUT /api/config）；
+- R8 EWMA 自适应漂移（backend/adaptive.py）：无状态重算，与 R1–R7 双轨共存；
 - 触发顺序：先成熟度/样本量检查，再判绝对阈值；
 - 同根因（rule|lang|drama|version|metric）合并更新 last_seen，不重复轰炸；
   条件消失时 open 预警自动 resolved（accepted/in_progress 不自动关闭）；
@@ -23,10 +24,10 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import db
+from . import adaptive, cluster, db
 
 SEVERITY = {"R1": "high", "R2": "medium", "R3": "high", "R4": "medium",
-            "R5": "high", "R6": "medium", "R7": "data"}
+            "R5": "high", "R6": "medium", "R7": "data", "R8": "medium", "R9": "medium"}
 OPEN_STATUSES = ("open", "accepted", "in_progress")
 TERMINAL_STATUSES = ("closed", "rejected", "resolved")
 # 处置状态机（A09）：action → (允许的当前状态集合, 目标状态)
@@ -231,6 +232,13 @@ def _r5(conn, c, langs) -> list[dict]:
     shrink = _f(c, "roi_shrink_line", 0.8)
     min_cost = _f(c, "r5_min_cost", 50000)
     win = int(_f(c, "r5_window_days", 15))
+    cluster_on = int(_f(c, "cluster_enabled", 0)) == 1
+    tier_lines, tiers = {}, {}
+    if cluster_on:                       # 启用按档位红线；关闭时 line≡shrink（逐位回归守卫）
+        parts = (c.get("cluster_tier_lines", "1.0,0.8,0.6") or "1.0,0.8,0.6").split(",")
+        tier_lines = {"high": float(parts[0]), "mid": float(parts[1]), "longtail": float(parts[2])}
+        tiers = {(r["lang_code"], r["drama_id"]): r["tier"]
+                 for r in conn.execute("SELECT lang_code, drama_id, tier FROM cluster_cell")}
     anchor = _anchor(conn)
     w2e = _shift(anchor, -30)                 # 最晚成熟上线日（+30 日窗口恰好完整）
     w2s = _shift(w2e, -(win - 1))
@@ -256,19 +264,25 @@ def _r5(conn, c, langs) -> list[dict]:
         if r["c1"] + r["c2"] < min_cost:
             continue
         roi1, roi2 = r["r1"] / r["c1"], r["r2"] / r["c2"]
-        if roi1 >= shrink or roi2 >= shrink:
+        tier = tiers.get((r["lang"], r["drama"])) if cluster_on else None
+        line = tier_lines.get(tier, shrink) if tier else shrink
+        if roi1 >= line or roi2 >= line:
             continue
-        out.append({"key": _alert_key("R5", lang=r["lang"], drama=r["drama"]),
-                    "rule": "R5", "lang": r["lang"], "drama": r["drama"],
-                    "metric": "window_roi", "value": (r["r1"] + r["r2"]) / (r["c1"] + r["c2"]),
-                    "threshold": shrink, "w1": w1s, "w2": w2e, "n": r["n1"] + r["n2"],
-                    "evidence": {"windows": [
+        evidence = {"windows": [
                         {"start": w1s, "end": w1e, "cost": r["c1"], "revenue": r["r1"],
                          "roi": roi1, "n": r["n1"]},
                         {"start": w2s, "end": w2e, "cost": r["c2"], "revenue": r["r2"],
                          "roi": roi2, "n": r["n2"]}],
                         "total_cost": r["c1"] + r["c2"],
-                        "drill": {"lang": r["lang"], "drama": r["drama"]}}})
+                        "drill": {"lang": r["lang"], "drama": r["drama"]}}
+        if tier:
+            evidence["tier"] = tier
+            evidence["tier_line"] = line
+        out.append({"key": _alert_key("R5", lang=r["lang"], drama=r["drama"]),
+                    "rule": "R5", "lang": r["lang"], "drama": r["drama"],
+                    "metric": "window_roi", "value": (r["r1"] + r["r2"]) / (r["c1"] + r["c2"]),
+                    "threshold": line, "w1": w1s, "w2": w2e, "n": r["n1"] + r["n2"],
+                    "evidence": evidence})
     return out
 
 
@@ -330,8 +344,8 @@ def evaluate(conn: sqlite3.Connection, langs: list[str] | None = None,
              full: bool = True) -> list[dict]:
     """在给定连接（事务）内评估并合并预警，返回待广播事件列表。
 
-    full=True：R1–R7 全量 + 全部 open 预警自动解除判定；
-    full=False：仅受影响语种的 R1/R2/R4/R5/R6（R3/R7 全局规则跳过）。
+    full=True：R1–R8 全量 + 全部 open 预警自动解除判定；
+    full=False：仅受影响语种的 R1/R2/R4/R5/R6/R8（R3/R7 全局规则跳过）。
     """
     c = cfg(conn)
     cands: list[dict] = []
@@ -340,6 +354,8 @@ def evaluate(conn: sqlite3.Connection, langs: list[str] | None = None,
     cands += _r4(conn, c, langs)
     cands += _r5(conn, c, langs)
     cands += _r6(conn, c, langs)
+    cands += adaptive.candidates(conn, c, langs)   # R8 EWMA 自适应漂移（语种级，增量安全）
+    cands += cluster.candidates(conn, c, langs)    # R9 簇迁移（档位下调；仅聚类启用）
     if full:
         cands += _r3(conn, c, langs)
         cands += _r7(conn, c, langs)
@@ -415,6 +431,7 @@ def _publish(events: list[dict]) -> None:
 def run_full() -> dict:
     """全量评估（启动 / 每日 00:05 / 手动 / 阈值变更后）。"""
     with db.WRITE_LOCK, db.get_conn() as conn:
+        cluster.rebuild(conn, cfg(conn))     # 聚类先重建（R5 档位/R9 迁移用最新簇）
         events = evaluate(conn, full=True)
     _publish(events)
     return {"new": sum(e["event"] == "alert_new" for e in events),
@@ -512,6 +529,14 @@ def _ev_rows(rule: str, e: dict) -> list[dict]:
     if rule == "R6":
         return [{"name": "neg_comments", "n": e["neg_comments"], "kind": "count"},
                 {"name": "total_comments", "n": e["total_comments"], "kind": "count"}]
+    if rule == "R8":
+        return [{"name": "ewma_baseline", "n": e["baseline"], "kind": "rate"},
+                {"name": "ewma_sigma", "n": e["sigma"], "kind": "rate"},
+                {"name": "ewma_deviation", "n": e["deviation_sigma"], "kind": "ratio"}]
+    if rule == "R9":
+        return [{"name": "prev_tier", "n": e["prev_tier"], "kind": "tier"},
+                {"name": "new_tier", "n": e["new_tier"], "kind": "tier"},
+                {"name": "cluster_dist", "n": e["cluster_dist"], "kind": "num2"}]
     if rule == "R7":
         return [{"name": "over_delay", "n": e["over_delay"], "kind": "count"},
                 {"name": "missing_status", "n": e["missing_status"], "kind": "count"},
@@ -537,10 +562,14 @@ def brief(conn, alert_id: str) -> dict | None:
         {"id": "action", "key": f"brief.action.{rule}", "params": {}},
         {"id": "followup", "key": "brief.followup", "params": {"hours": 48}},
     ]
+    if rule == "R9":                      # 档位迁移：situation 用档位标签而非秩数
+        sections[0]["params"].update(kind="tier", value=e.get("new_tier"),
+                                     threshold=e.get("prev_tier"))
     history = [dict(r) for r in conn.execute(
         "SELECT action, reason, operator, created_at FROM alert_action "
         "WHERE alert_id=? ORDER BY id", [alert_id])]
     return {"alert": a, "sections": sections, "evidence": _ev_rows(rule, e),
+            "series": e.get("points"),          # R8：证据趋势序列（其余规则为 None）
             "records": e.get("records", []), "drill": e.get("drill", {}),
             "actions": [act for act, (allowed, _) in TRANSITIONS.items()
                         if a["status"] in allowed],

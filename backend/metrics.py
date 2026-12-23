@@ -13,6 +13,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from . import cluster
 from .schemas import LAUNCH_STATUSES, REVIEW_STATUSES
 
 PASS2 = ("一次通过", "返修后通过")
@@ -169,9 +170,31 @@ def board_home(c: sqlite3.Connection, f: Filters) -> dict:
         SUM(trans_result IN ('一次通过','返修后通过')) trans_done,
         SUM(dub_result IN ('一次通过','返修后通过')) dub_done
         FROM v_version v WHERE {vw} GROUP BY 1 ORDER BY 1""", va))
+    # 剧目海报矩阵（明亮静态版迁移）：版本窗口进度 + 实际窗口30日收入/ROI + 日收入趋势。
+    # 封面为前端纯显示层资产（covers.js），此处只供数值；趋势口径=日增量事实收入。
+    fw, fa = f.fact_where()
+    drev = {x["drama_id"]: x for x in rows_dicts(c.execute(f"""SELECT v.drama_id,
+        SUM(r.revenue_30d) rev, SUM(v.episode_cost) cost
+        FROM v_version v JOIN v_version_revenue r USING(version_id) WHERE {ew} GROUP BY 1""", ea))}
+    gmap = {x["drama_id"]: x["genre"] for x in c.execute(
+        f"SELECT drama_id, MAX(genre) genre FROM v_version v WHERE {vw} GROUP BY 1", va)}
+    mdates = [x["d"] for x in c.execute(
+        f"SELECT DISTINCT stat_date d FROM fact_record f WHERE {fw} ORDER BY 1", fa)]
+    tmap: dict[str, dict] = {}
+    for x in c.execute(f"""SELECT drama_id, stat_date d, SUM(revenue) rev
+        FROM fact_record f WHERE {fw} GROUP BY 1,2""", fa):
+        tmap.setdefault(x["drama_id"], {})[x["d"]] = x["rev"]
+    drama_matrix = []
+    for x in drama_prog:
+        dr = drev.get(x["drama_id"], {})
+        drama_matrix.append({**x, "genre": gmap.get(x["drama_id"]),
+            "rev": dr.get("rev"), "cost": dr.get("cost"),
+            "roi": ratio(dr.get("rev"), dr.get("cost")),
+            "trend": [tmap.get(x["drama_id"], {}).get(d, 0) for d in mdates]})
     return {"kpis": kpis,
             "charts": {"funnel": [funnel[f"s{i}"] for i in range(1, 6)],
-                       "daily_output": daily, "lang_roi": lang_roi, "drama_progress": drama_prog}}
+                       "daily_output": daily, "lang_roi": lang_roi, "drama_progress": drama_prog,
+                       "drama_matrix": drama_matrix, "matrix_dates": mdates}}
 
 
 # ---------------------------------------------------------------- 2 翻译管理
@@ -295,8 +318,13 @@ def board_version(c: sqlite3.Connection, f: Filters) -> dict:
         supplier_id, launch_status
         FROM v_version v WHERE {vw} AND actual_launch_date > planned_launch_date
         ORDER BY delay_days DESC, version_id LIMIT 50""", va))
+    # 版本状态构成（矩形树图）：未上线=launch_status 为空（含在制/驳回未发布）
+    status_dist = rows_dicts(c.execute(f"""SELECT COALESCE(launch_status,'未上线') status, COUNT(*) n
+        FROM v_version v WHERE {vw} GROUP BY 1""", va))
+    sorder = {"按期上线": 0, "延期上线": 1, "未上线": 2}
+    status_dist.sort(key=lambda x: sorder.get(x["status"], 9))
     return {"kpis": kpis, "charts": {"gantt": gantt, "lang_coverage": r["langs_launched"],
-            "delay_hist": delay_hist, "cycle_split": cycle_split}, "table": table}
+            "delay_hist": delay_hist, "cycle_split": cycle_split, "status_dist": status_dist}, "table": table}
 # ---------------------------------------------------------------- 5 内容审核
 def board_review(c: sqlite3.Connection, f: Filters) -> dict:
     vw, va = f.version_where()
@@ -333,8 +361,13 @@ def board_review(c: sqlite3.Connection, f: Filters) -> dict:
         GROUP BY 1 ORDER BY rejected DESC""", va))
     for x in genre_risk:
         x["reject_rate"] = ratio(x["rejected"], x["submitted"])
+    # 审核状态构成（矩形树图）：通过/驳回/未提交
+    review_dist = rows_dicts(c.execute(f"""SELECT review_status status, COUNT(*) n
+        FROM v_version v WHERE {vw} GROUP BY 1""", va))
+    rorder = {"通过": 0, "驳回": 1, "未提交": 2}
+    review_dist.sort(key=lambda x: rorder.get(x["status"], 9))
     return {"kpis": kpis, "charts": {"pareto": pareto, "lang_reason": lang_reason,
-            "hours_trend": trend, "genre_risk": genre_risk}}
+            "hours_trend": trend, "genre_risk": genre_risk, "review_dist": review_dist}}
 
 
 # ---------------------------------------------------------------- 6 上线发布
@@ -447,6 +480,54 @@ def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
     title_words = sorted(wagg.values(), key=lambda x: -x["rev"])
     for x in title_words:
         x["dramas"].sort(key=lambda d: d["id"])
+    # 词云情感分色：按关联剧目窗口内评论加权情感均值（无评论 → None → 中性色）
+    dsent = {x["drama_id"]: x for x in rows_dicts(c.execute(f"""SELECT drama_id,
+        SUM(sentiment*comments)/NULLIF(SUM(comments),0) s, SUM(comments) cm
+        FROM fact_record f WHERE {fw} AND comments > 0 GROUP BY 1""", fa))}
+    for x in title_words:
+        num = den = 0.0
+        for d in x["dramas"]:
+            ds = dsent.get(d["id"])
+            if ds and ds["s"] is not None and ds["cm"]:
+                num += ds["s"] * ds["cm"]
+                den += ds["cm"]
+        x["sent"] = (num / den) if den else None
+    # 题材气泡（成本×收入×版本数）：封面=题材内30日收入最高剧目（前端显示层映射）
+    gb = rows_dicts(c.execute(f"""SELECT v.genre, SUM(v.episode_cost) cost, SUM(r.revenue_30d) rev,
+        COUNT(*) n, COUNT(DISTINCT v.drama_id) titles
+        FROM v_version v JOIN v_version_revenue r USING(version_id)
+        WHERE {aw} AND v.genre IS NOT NULL AND v.genre != '' GROUP BY 1""", aa))
+    gd = rows_dicts(c.execute(f"""SELECT v.genre, v.drama_id, SUM(r.revenue_30d) rev
+        FROM v_version v JOIN v_version_revenue r USING(version_id)
+        WHERE {aw} AND v.genre IS NOT NULL AND v.genre != '' GROUP BY 1,2""", aa))
+    for g in gb:
+        ds = sorted((x for x in gd if x["genre"] == g["genre"]), key=lambda x: -(x["rev"] or 0))
+        g["roi"] = ratio(g["rev"], g["cost"])
+        g["top_drama"] = ds[0]["drama_id"] if ds else None
+        g["dramas"] = sorted(x["drama_id"] for x in ds)
+    gb.sort(key=lambda x: -(x["rev"] or 0))
+    # 收入热力矩阵（语种×日期 + 剧目×日期）：日增量事实收入，日期=窗口内有记录的日期
+    mdates = [x["d"] for x in c.execute(
+        f"SELECT DISTINCT stat_date d FROM fact_record f WHERE {fw} ORDER BY 1", fa)]
+    lrev = rows_dicts(c.execute(f"""SELECT lang_code lang, stat_date d, SUM(revenue) rev
+        FROM fact_record f WHERE {fw} GROUP BY 1,2""", fa))
+    drev = rows_dicts(c.execute(f"""SELECT drama_id, MAX(drama_name) drama_name, stat_date d,
+        SUM(revenue) rev FROM fact_record f WHERE {fw} GROUP BY 1,3""", fa))
+    lmap: dict[str, dict] = {}
+    for x in lrev:
+        lmap.setdefault(x["lang"], {})[x["d"]] = x["rev"]
+    dmap: dict[str, dict] = {}
+    dname: dict[str, str] = {}
+    dtot: dict[str, float] = {}
+    for x in drev:
+        dmap.setdefault(x["drama_id"], {})[x["d"]] = x["rev"]
+        dname[x["drama_id"]] = x["drama_name"]
+        dtot[x["drama_id"]] = dtot.get(x["drama_id"], 0) + (x["rev"] or 0)
+    rev_matrix = {"dates": mdates,
+        "langs": [{"lang": l, "values": [lmap[l].get(d, 0) for d in mdates]} for l in sorted(lmap)],
+        "dramas": [{"drama_id": k, "drama_name": dname[k], "total": dtot[k],
+                    "values": [dmap[k].get(d, 0) for d in mdates]}
+                   for k in sorted(dmap, key=lambda k: -dtot[k])]}
     immature = rows_dicts(c.execute(f"""SELECT version_id, lang_code, actual_launch_date,
         revenue_30d, CAST(julianday(date(actual_launch_date,'+30 day'))-julianday(date('now')) AS INT) days_left
         FROM v_version v JOIN v_version_revenue r USING(version_id)
@@ -456,8 +537,12 @@ def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
             "sentiment": sentiment, "topics": topics,
             "topics_note": "模拟聚类：由驳回原因/返工/完播/付费信号词典映射生成，非真实NLP聚类",
             "title_words": title_words,
-            "title_words_note": "演示口径：剧目名固定词典分词，权重=窗口内上线版本30日归因收入，非真实评论文本"},
-            "immature": immature}
+            "title_words_note": "演示口径：剧目名固定词典分词，权重=窗口内上线版本30日归因收入，非真实评论文本；"
+                                "分色=关联剧目评论加权情感均值",
+            "genre_bubbles": gb, "rev_matrix": rev_matrix},
+            "immature": immature,
+            "cluster": cluster.payload(c, {r["key"]: r["value"]
+                                           for r in c.execute("SELECT key, value FROM app_config")})}
 # ---------------------------------------------------------------- 8 资源管理
 def board_res(c: sqlite3.Connection, f: Filters) -> dict:
     vw, va = f.version_where()
@@ -539,7 +624,7 @@ def board_alerts(c: sqlite3.Connection, f: Filters) -> dict:
     last = c.execute("SELECT source, ok, rows, delay_minutes, message, created_at FROM sync_log ORDER BY id DESC LIMIT 1").fetchone()
     kpis = [
         kpi("open_alerts", "未处置预警数", sum(x["n"] for x in sev), "条",
-            "R1–R7 规则引擎实时触发；写入后增量评估 + 每日 00:05 全量复核"),
+            "R1–R8 规则引擎实时触发；写入后增量评估 + 每日 00:05 全量复核"),
         kpi("closure", "预警闭环率", ratio(closed["cl"], closed["tot"]), "%",
             "已处置 ÷ 触发总数", closed["cl"], closed["tot"]),
         kpi("availability", "数据可用率", ratio(q["ok"], q["n"]), "%",
@@ -570,7 +655,7 @@ def board_alerts(c: sqlite3.Connection, f: Filters) -> dict:
     return {"kpis": kpis, "severity": sev, "charts": {"delay_hist": delay_hist,
             "missing": missing, "anomalies": anomalies, "syncs": syncs}, "alerts": alerts,
             "quality_banner": bool((q["over120"] or 0) / max(q["n"], 1) > 0.01) or r7_open is not None,
-            "engine_note": "规则引擎 R1–R7 已启用：写入后增量评估 + 每日 00:05 全量复核；点击台账行查看五段式简报并处置。"}
+            "engine_note": "规则引擎 R1–R8 已启用（R8 为 EWMA 自适应漂移）：写入后增量评估 + 每日 00:05 全量复核；点击台账行查看五段式简报并处置。"}
 
 
 # ---------------------------------------------------------------- 明细与下钻
