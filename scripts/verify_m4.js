@@ -185,6 +185,7 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
       scan(`${lc}/${b}/kpis`, getEl("kpis").innerHTML);
       scan(`${lc}/${b}/charts`, getEl("charts").innerHTML);
       scan(`${lc}/${b}/tables`, getEl("tables").innerHTML);
+      scan(`${lc}/${b}/ledger-top`, getEl("ledger-top").innerHTML);
       /* 关键词云为 DOM 渲染（不在 ECharts option 内），单独扫描词与提示的源语言残留 */
       if (b === "effect") scan(`${lc}/effect/wordcloud`, getEl("c-wordcloud").innerHTML);
       for (const [id, opt] of Object.entries(captured)) {

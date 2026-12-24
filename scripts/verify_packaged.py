@@ -99,6 +99,12 @@ check("前端含题材条形/手写图表/封面资产", "c-genre" in bj and "c-
       and "c-posters" in bj and "c-bubbles" in bj and "c-heatmatrix" in bj
       and "wcword" in sj and "pie3d" in sj and "treemap" in sj
       and "COVERS" in cv and "GENRE_COLORS" in cv and "data:image/jpeg;base64," in cv)
+_i = bj.index("const alertCols")
+_seg = bj[_i:bj.index("tables().innerHTML", _i)]
+check("预警台账定位列且置顶（#ledger-top 先于 KPI 行）",
+      'key: "lang_code"' in _seg and 'key: "drama_id"' in _seg
+      and 'el("ledger-top").innerHTML' in _seg
+      and html.index('id="ledger-top"') < html.index('id="kpis"'), _seg[:80])
 st, d = req("GET", "/api/dashboard/launch?d1=2026-11-01&d2=2026-11-30")
 gl = (d.get("charts") or {}).get("genre_launch") or []
 check("上线题材结构（6题材/占比和1/含剧目清单）", st == 200 and len(gl) == 6

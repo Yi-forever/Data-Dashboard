@@ -38,9 +38,9 @@ scripts/            检查与验收脚本
   verify_m1.py      M1 验收（A01–A04，11 项）
   verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器/修改/删除，32 项，自动清理测试数据）
   verify_m4.js      M4 验收（U4：9 语言覆盖率/无残留中文/RTL/Intl，43 项）
-  verify_m5.py      M5 验收（A07–A10：R1–R9 触发/门控/简报/处置/留痕 + EWMA/聚类，47 项，自动清理并恢复快照）
+  verify_m5.py      M5 验收（A07–A10：R1–R9 触发/门控/简报/处置/留痕 + EWMA/聚类，48 项，自动清理并恢复快照）
   verify_import.py  导入通道验收（G1：三模式/校验/契约/模板，13 项，自动清理恢复基线）
-  verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源 + 新图表聚合，19 项）
+  verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源 + 新图表聚合 + 台账定位列，20 项）
   verify_security.py 安全加固验收（回环守卫 Host/Origin + 启动自检/资源准入，23 项）
   collect_forensics.ps1 客户机只读一键取证（事件/磁盘/杀软/补丁/启动项/运行痕迹→zip；支持工具，不入发行包）
   collect_forensics.bat 取证脚本双击包装（建议右键以管理员身份运行）
@@ -105,7 +105,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   version `status_dist`、review `review_dist`、effect `genre_bubbles`/`rev_matrix`、
   `title_words.sent`（关联剧目评论加权情感均值）。
 - **i18n**：9 字典各 671 键（迁移 +19 → 650，R8/聚类 +24 → 674，聚类收敛仅预警 -3 散点死键 → 671）；题材/状态/关键词枚举键原已全覆盖。
-- **验收**：smoke_frontend / verify_m4（43 项）/ verify_packaged（19 项）已同步新断言；
+- **验收**：smoke_frontend / verify_m4（43 项）/ verify_packaged（20 项）已同步新断言；
   开发服与打包净目录 exe 双环境全绿。
 
 ## 实时数据链路（M3）
@@ -184,6 +184,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   + 启动全量 + 每日 00:05 全量复核 + `POST /api/alerts/evaluate` 手动；
   同根因（rule|lang|drama|version|metric）合并更新 `last_seen`，条件消失自动 `resolved`；
   结果 SSE 广播 `alert_new / alert_updated`（导航角标 + 高危 toast）。
+- **台账定位（置顶）**：预警台账置于看板最上方（KPI 行上方），含语种/剧目列（聚类按语种×剧目逐剧定位，R5 档位红线/R9 迁移直接落到具体剧；全局规则 R3/R7 无定位显示 —）。
 - **五段式简报**：`GET /api/alerts/{id}` → 异常现状/初步归因/影响评估/行动建议/跟踪回填，
   文本由 `brief.*` 模板键+参数生成（9 语言）；证据区数字可下钻（一键应用筛选到明细浏览器），
   驳回记录 ID 直达记录抽屉。
@@ -193,9 +194,9 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
 - **R7 冻结**：数据级预警未解除时所有看板返回 `advice_frozen=true`，全局显示质量横幅（BRD 数据质量优先）。
 - **近似口径**（数据源限制，简报中注明）：R3 审校产能用配置默认 8 版/日（审校日历未接入）；
   R4 预算以语种平均单集成本为代理；R6 负向=情感分<0.4 记录的评论占比。
-- **验收**：`uv run python scripts/verify_m5.py`（47 项 = 31 旧项原样 + 16 R8/聚类项：构造样例触发 R1–R7 + 样本量/连续窗口反例、
+- **验收**：`uv run python scripts/verify_m5.py`（48 项 = 31 旧项原样 + 17 R8/聚类项：构造样例触发 R1–R7 + 样本量/连续窗口反例、
   SSE 推送、简报结构与 9 语言键覆盖、处置状态机、阈值/处置留痕、自动解除；EWMA 方向/冷启动单元 + VI 骤降集成 +
-  聚类仅预警（效果板无载荷）/R5 档位回归守卫/R9 迁移/开关关闭；开始钉开关保证旧项零回归，结束恢复数据与预警快照）。
+  聚类仅预警（效果板无载荷）/R5 档位回归守卫/R9 迁移/台账语种剧目定位/开关关闭；开始钉开关保证旧项零回归，结束恢复数据与预警快照）。
 
 ## 性能与缓存
 
@@ -233,11 +234,11 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
 - [x] M3 写入 API + SSE + 滚动面板/跑马灯 + 录入表单/模拟器（U2/U3）
 - [x] M4 九语言 i18n + RTL + Intl 本地化格式（U4）
 - [x] M5 预警引擎 R1–R9 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
-      （M1 11/11 · M3 32/32 · M4 43/43 · M5 47/47 · 导入 13/13 · 性能 64/64 · 安全 23/23 · 缓存 13/13 · 国旗 6/6 · 前端冒烟通过）
+      （M1 11/11 · M3 32/32 · M4 43/43 · M5 48/48 · 导入 13/13 · 性能 64/64 · 安全 23/23 · 缓存 13/13 · 国旗 6/6 · 前端冒烟通过）
 - [x] 自适应挖掘升级（R8 EWMA 三指标全量默认启用 + K-均值聚类档位/R9 迁移，纯 Python 零新依赖）；
       聚类仅服务预警（默认开启）、展示一律原始、EWMA 仅平滑聚类输入；R1–R7 旧 31 项逐位零回归；i18n 671 键 ×9
 - [x] 明亮视觉迁移（PR #1 静态展示版 → SPA）：奶油主题 + 手写图表 + 封面资产 + 入场动效 + 三档响应式；
-      打包净目录验收 19/19（dist/LocalizationDashboard-win-x64.zip）
+      打包净目录验收 20/20（dist/LocalizationDashboard-win-x64.zip）
 ## Windows 打包与部署（目标机无 Python / 无 Node）
 
 产物为 **PyInstaller onedir** 便携目录：解释器与全部依赖冻结在内，目标机零安装。

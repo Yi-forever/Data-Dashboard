@@ -393,6 +393,9 @@ def main() -> int:
         check("R9 简报档位证据（prev/new tier）",
               any(x["name"] == "prev_tier" for x in b9["evidence"])
               and any(x["name"] == "new_tier" for x in b9["evidence"]))
+    cl_alerts = [a for a in req("GET", "/api/alerts")[1]["alerts"] if a["rule_code"] in ("R5", "R9")]
+    check("聚类预警台账定位（R5/R9 均含语种+剧目）",
+          all(a.get("lang_code") and a.get("drama_id") for a in cl_alerts), f"n={len(cl_alerts)}")
     req("PUT", "/api/config", {"key": "cluster_enabled", "value": "0"})
     check("聚类关闭：无 open R9 + R5 无 tier 键（逐位回归）",
           all("tier" not in x["evidence"] for x in r5_off)

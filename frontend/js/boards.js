@@ -1,6 +1,6 @@
 /* ============================================================
    boards.js — 九大看板渲染器（设计文档 §6.1–6.9）
-   每页 = KPI 卡（core.renderKpis）→ 诊断图表区 → 明细表区；
+   每页 = KPI 卡（core.renderKpis）→ 诊断图表区 → 明细表区（预警板台账置顶 #ledger-top）；
    图表点击 → 全局筛选 chip；表格行 → 记录抽屉下钻。
    ============================================================ */
 "use strict";
@@ -427,6 +427,9 @@ const Boards = (() => {
       { key: "alert_id", label: tr("col.alert_id"), fmt: v => `<bdi>${esc(v)}</bdi>` },
       { key: "rule_code", label: tr("col.rule"), fmt: v => esc(tr("rule." + v)) },
       { key: "severity", label: tr("col.severity"), fmt: v => `<span class="status-pill ${v === "high" ? "bad" : v === "medium" ? "warn" : "na"}">${esc(te(v))}</span>` },
+      /* 聚类按语种×剧目逐剧定位：台账直接列出语种/剧目（全局规则 R3/R7 无定位 → —） */
+      { key: "lang_code", label: tr("field.lang_code"), fmt: v => v ? `<span class="lang-dot" style="background:${LANG_COLORS[v] || "var(--na)"}"></span><bdi>${esc(v)}</bdi>` : "—" },
+      { key: "drama_id", label: tr("tip.drama"), fmt: v => v ? `<bdi>${esc(I18n.dramaName(v, v))}</bdi>` : "—" },
       { key: "metric_name", label: tr("col.metric"), fmt: v => esc(I18n.has("metric." + v) ? tr("metric." + v) : v) },
       { key: "metric_value", label: tr("col.metric_value"), num: true, digits: 3 },
       { key: "threshold", label: tr("col.threshold"), num: true, digits: 3 },
@@ -434,14 +437,16 @@ const Boards = (() => {
       { key: "status", label: tr("col.status"), fmt: v => esc(te(v)) },
       { key: "last_seen", label: tr("col.last_seen"), fmt: v => `<bdi>${esc(fmtDateTime(v))}</bdi>` },
     ];
-    tables().innerHTML =
-      tableCard(tr("table.missing"), tr("table.missing_note"), dataTable(missingCols, c.missing)) +
-      tableCard(tr("table.anomaly"), tr("table.anomaly_note"), dataTable(anomalyCols, c.anomalies)) +
-      tableCard(tr("table.sync"), "", dataTable(syncCols, c.syncs)) +
+    /* 台账置顶（#ledger-top，KPI 行上方）：语种/剧目定位一眼可见 */
+    el("ledger-top").innerHTML =
       tableCard(tr("table.ledger"), tr("table.ledger_hint"),
         `<div class="ledger-tools"><button class="btn small" id="btn-eval">${tr("brief.eval")}</button></div>` +
         (d.alerts.length ? `<div id="ledger">${dataTable(alertCols, d.alerts)}</div>`
                          : `<div class="empty-hint">${tr("alerts.ledger_empty")}</div>`));
+    tables().innerHTML =
+      tableCard(tr("table.missing"), tr("table.missing_note"), dataTable(missingCols, c.missing)) +
+      tableCard(tr("table.anomaly"), tr("table.anomaly_note"), dataTable(anomalyCols, c.anomalies)) +
+      tableCard(tr("table.sync"), "", dataTable(syncCols, c.syncs));
     if (d.alerts.length) bindTableRows($("#ledger"), d.alerts, r => openAlert(r.alert_id));
     $("#btn-eval").addEventListener("click", async () => {
       const btn = $("#btn-eval"); btn.disabled = true;
@@ -454,5 +459,6 @@ const Boards = (() => {
     });
   }
   const RENDERERS = { home, trans, dub, version, review, launch, effect, res, alerts };
-  return { render(board, data) { (RENDERERS[board] || home)(data); } };
+  /* 每次渲染先清空置顶台账容器（仅预警板填充），切换看板不残留 */
+  return { render(board, data) { el("ledger-top").innerHTML = ""; (RENDERERS[board] || home)(data); } };
 })();
